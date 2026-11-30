@@ -1,7 +1,7 @@
 /* حصصي — صفحة المجموعة: ملخص كل شهر (٤ حصص) بالحضور والغياب، ونقل الطلاب بين المجموعات */
 'use strict';
 
-const GM = { p: ['p', '✓', 'حضر'], a: ['a', '✗', 'غاب'], none: ['o', '–', 'متسجلش'], future: ['f', '', 'لسه'], out: ['x', '·', 'مش في المجموعة'] };
+const GM = { cov: ['c', '↔', 'اتحسبت في المجموعة التانية نفس الأسبوع'], p: ['p', '✓', 'حضر'], a: ['a', '✗', 'غاب'], none: ['o', '–', 'متسجلش'], future: ['f', '', 'لسه'], out: ['x', '·', 'مش في المجموعة'] };
 const gmDots = items => `<span class="adots">${items.map(x => { const m = GM[x.mark]; return `<span class="ad ${m[0]}" title="${E.fmtShort(x.date)} · ${m[2]}">${m[1]}</span>`; }).join('')}${'<span class="ad f"></span>'.repeat(Math.max(0, 4 - items.length))}</span>`;
 const otherGroups = (gid) => { const g = E.groupById(App.st, gid); return g ? App.st.groups.filter(x => x.subjectId === g.subjectId && x.id !== gid) : []; };
 /* أعضاء المجموعة دلوقتي (أو من أول حصة جاية لو اتنقلوا ليها) */
@@ -78,7 +78,7 @@ Views.group = gid => {
   </header>
   <main class="pad">
     ${!cs.length ? `<div class="card"><div class="empty"><span class="ic">${ic('users', 28)}</span><h3>لسه مفيش حصص اتعملت للمجموعة دي</h3><span class="sm">${now.length ? 'فيها ' + now.length + ' طالب. ' : ''}أول ما الحصص تبدأ هيظهر هنا ملخص كل شهر (كل ٤ حصص).</span></div></div>
-    ${now.length ? `<div class="card tight">${now.map(({ student: s, enrollment: e }) => { const P = E.cyclePosition(st, e, E.today()); const h = (e.groupHist || []).slice().sort((a, b) => a.from.localeCompare(b.from)).pop(); return `<a class="list-row tap" href="#/student/${s.id}"><span class="avatar" style="width:38px;height:38px">${esc(initial(s.name))}</span><span class="grow stack" style="gap:3px"><span class="b ellipsis">${esc(s.name)}</span><span class="small muted">حصصه ${P.n} · الدورة ${P.cycle} حصة ${P.pos} من 4${h && h.from > E.today() ? ' · يبدأ هنا ' + E.fmtShort(h.from) : ''}</span></span>${ic('chev', 18)}</a>`; }).join('')}</div>` : ''}
+    ${now.length ? `<div class="card tight">${now.map(({ student: s, enrollment: e }) => { const P = E.cyclePosition(st, e, E.today()); const h = (e.groupHist || []).slice().sort((a, b) => a.from.localeCompare(b.from)).pop(); const tn = toneOf(st, s, e); return `<a class="list-row tap ${tn ? 'tone-' + TONE[tn][0] : ''}" href="#/student/${s.id}"><span class="avatar" style="width:38px;height:38px">${esc(initial(s.name))}</span><span class="grow stack" style="gap:3px"><span class="row b ellipsis" style="gap:6px">${toneMark(tn)}${esc(s.name)}</span><span class="small muted">حصصه ${P.n} · الدورة ${P.cycle} حصة ${P.pos} من 4${h && h.from > E.today() ? ' · يبدأ هنا ' + E.fmtShort(h.from) : ''}</span></span>${ic('chev', 18)}</a>`; }).join('')}</div>` : ''}
     ${now.length && others.length ? `<button class="btn soft" data-act="moveAllHere" data-g="${g.id}">${ic('users', 18)} نقل طلاب لمجموعة تانية</button>` : ''}` : `
     <div class="chips">${cs.map(c => `<button class="fchip ${c.n === cyc.n ? 'on' : ''}" data-act="grpCycle" data-n="${c.n}">شهر المجموعة ${c.n}${c.complete ? ' ✓' : ''}</button>`).join('')}</div>
     <div class="small muted" style="padding:0 4px;line-height:1.7">${ic('info', 14)} "شهر المجموعة" = كل ٤ حصص من أول حصة في المجموعة. حساب كل طالب ماشي على <b>شهره هو</b> (من أول حصة ليه) — ظاهر تحت اسمه.</div>
@@ -93,19 +93,21 @@ Views.group = gid => {
     </div>`}
     <button class="btn soft" data-act="report" data-r="attendance" data-g="${g.id}">${ic('cal', 18)} تقرير الحضور والغياب — شهر أو ترم</button>
     ${now.length && others.length ? `<button class="btn ${sel ? 'danger-ghost' : 'soft'}" data-act="grpSelMode">${ic(sel ? 'x' : 'users', 18)} ${sel ? 'إلغاء النقل' : 'نقل طلاب لمجموعة تانية'}</button>` : ''}
-    <div class="legend" style="padding:0 4px"><span><span class="ad p">✓</span> حضر</span><span><span class="ad a">✗</span> غاب</span><span><span class="ad o">–</span> متسجلش</span><span><span class="ad x">·</span> مكانش في المجموعة</span><span><span class="ad f"></span> لسه</span></div>
+    ${toneLegend()}
+    <div class="legend" style="padding:0 4px"><span><span class="ad p">✓</span> حضر</span><span><span class="ad a">✗</span> غاب</span><span><span class="ad o">–</span> متسجلش</span><span><span class="ad x">·</span> مكانش في المجموعة</span><span><span class="ad c">↔</span> اتحسبت في المجموعة التانية</span><span><span class="ad f"></span> لسه</span></div>
     ${sel ? `<div class="banner blue">${ic('info', 18)}<span>اختار الطلاب اللي هتنقلهم، وبعدين "نقل". الحضور والغياب وعدد الحصص بيتنقلوا معاهم، وبيكمّلوا الدورة من مكانهم.</span></div>` : ''}
     <div class="card tight">${rows.concat(extra.map(x => ({ student: x.student, enrollment: x.enrollment, items: [], moves: [], pres: 0, abs: 0, none: 0, extra: true, pos: E.cyclePosition(st, x.enrollment, E.today()), allPres: 0, allAbs: 0 }))).map(r => {
       const s = r.student, can = sel && nowIds.has(s.id), on = can && sel.has(s.id);
+      const tn = nowIds.has(s.id) ? toneOf(st, s, now.find(x => x.student.id === s.id).enrollment) : '';
       const inner = `
         ${sel ? `<span class="box-ck ${on ? 'on' : ''} ${can ? '' : 'dis'}">${ic('check', 14, 3)}</span>` : `<span class="avatar ${r.abs >= 2 ? 'red' : r.abs ? 'amber' : ''}" style="width:38px;height:38px">${esc(initial(s.name))}</span>`}
-        <span class="grow stack" style="gap:4px;min-width:0"><span class="b ellipsis">${esc(s.name)}</span>
+        <span class="grow stack" style="gap:4px;min-width:0"><span class="row b ellipsis" style="gap:6px">${toneMark(tn)}${esc(s.name)}</span>
           <span class="small muted">${r.extra ? 'انضم بعد الشهر ده' : `حضر ${r.pres} · غاب ${r.abs}`} · <b style="color:var(--ink)">شهره ${r.pos.cycle}: حصة ${r.pos.pos || 0} من 4</b></span>
           ${r.moves.length ? `<span class="small" style="color:var(--blue-text,#1D4AA8);font-weight:600">${r.moves.map(moveText).join(' · ')}</span>` : ''}</span>
         ${r.extra ? '' : gmDots(r.items)}`;
       return sel
         ? `<button class="list-row tap" ${can ? `data-act="grpSel" data-s="${s.id}"` : 'disabled'} aria-pressed="${on}" style="${can ? '' : 'opacity:.55'}">${inner}</button>`
-        : `<a class="list-row tap" href="#/student/${s.id}">${inner}</a>`;
+        : `<a class="list-row tap ${tn ? 'tone-' + TONE[tn][0] : ''}" href="#/student/${s.id}">${inner}</a>`;
     }).join('') || '<div class="sm muted" style="padding:14px 0">مفيش طلاب في الشهر ده</div>'}</div>`}
   </main>
   ${sel ? `<div class="bottom-bar"><div class="grid2">
@@ -144,7 +146,7 @@ function openTransfer(list, fromGid) {
     <div class="small muted" style="margin-top:-8px">${esc(sub.name)} · من ${esc(E.groupLabel(st, from))}</div>
     <label class="field">المجموعة الجديدة<select class="input select" id="tr-g">${targets.map(g => `<option value="${g.id}">${esc(E.groupLabel(st, g))}</option>`).join('')}</select></label>
     <label class="field">أول حصة في المجموعة الجديدة<select class="input select" id="tr-d"></select>
-      <span class="hint">الحصص اللي قبلها بتفضل محسوبة في المجموعة القديمة، ومن الحصة دي يكمّل في الجديدة</span></label>
+      <span class="hint">الحصص اللي قبلها بتفضل محسوبة في المجموعة القديمة بحضورها وغيابها، ومن الحصة دي يكمّل في الجديدة بنفس عدد حصصه. لو حضر في القديمة نفس الأسبوع، الأسبوع بيتحسب حصة واحدة.</span></label>
     <div id="tr-prev"></div>
     <div class="grid2"><button class="btn ghost" data-close>رجوع</button><button class="btn" id="tr-ok">${ic('check', 18)} تأكيد النقل</button></div>`);
   const gEl = $('#tr-g', sh.el), dEl = $('#tr-d', sh.el);
@@ -157,9 +159,11 @@ function openTransfer(list, fromGid) {
       lost += P.lost.length;
       let pr = 0, ab = 0;
       E.enrollmentSessions(st, e, E.addDays(P.start, -1)).forEach(o => { const v = (st.attendance[o.key] || {})[s.id]; if (v === 'p') pr++; else if (v === 'a') ab++; });
+      const M = E.transferWeekMerge(st, s, e, to, d);
       const nxt = P.pos === 4 || P.pos === 0 ? 'يبدأ دورة جديدة' : 'يكمّل حصة ' + (P.pos + 1) + ' من 4';
+      const mg = M.map(m => `<span class="small" style="color:var(--blue-text);font-weight:600">${ic('layers', 13)} حصة ${E.DAY_NAMES[E.parse(m.dropped.date).getDay()]} ${E.fmtShort(m.dropped.date)} في نفس أسبوع حصة ${E.DAY_NAMES[E.parse(m.kept.date).getDay()]} ${E.fmtShort(m.kept.date)}${m.keptMark === 'p' ? ' (حضرها)' : m.keptMark === 'a' ? ' (غاب)' : ''} — الأسبوع بيتحسب حصة واحدة ومفيش غياب عليه</span>`).join('');
       return `<div class="list-row" style="padding:8px 0;align-items:flex-start"><span class="grow stack" style="gap:2px"><span class="b sm">${esc(s.name)}</span>
-        <span class="small muted">اتحسبله ${P.counted} حصة · حضر ${pr} · غاب ${ab}</span></span><span class="chip blue" style="white-space:nowrap">${nxt}</span></div>`;
+        <span class="small muted">اتحسبله ${P.counted} حصة · حضر ${pr} · غاب ${ab}</span>${mg}</span><span class="chip blue" style="white-space:nowrap">${nxt}</span></div>`;
     }).join('');
     $('#tr-prev', sh.el).innerHTML = `<div class="card tight" style="background:var(--ground);box-shadow:none">${rows}</div>
       ${lost ? `<div class="banner amber">${ic('alert', 18)}<span>فيه <b>${lost}</b> ${lost === 1 ? 'حصة' : 'حصص'} في المجموعة القديمة من التاريخ ده متسجل فيها حضور أو غياب — مش هتتحسب بعد النقل. لو الطالب حضرها فعلًا، اختار حصة أبعد.</span></div>` : ''}`;
@@ -279,6 +283,12 @@ const PAYTAG = r => r.oldDue > 0 ? `<span class="chip red">عليه ${money(r.du
   : r.pay === 'paid' ? '<span class="chip green">دفع الشهر</span>'
   : r.pay === 'partial' ? `<span class="chip amber">باقي ${money(r.curDue)}</span>`
   : r.pay === 'unpaid' ? `<span class="chip red">مدفعش ${money(r.curDue)}</span>` : '<span class="chip gray">لسه</span>';
+/* لون صف الطالب حسب الفلوس: أخضر دافع · أصفر عليه شهر واحد · أحمر عليه أكتر من شهر */
+const TONE = { paid: ['ok', 'دافع'], one: ['one', 'عليه شهر'], many: ['many', 'عليه أكتر من شهر'] };
+const toneOf = (st, s, e) => E.monthStatus(st, s, e, App.C.ledgers.get(s.id)).tone;
+const toneMark = t => t && TONE[t] ? `<span class="pay-mark ${TONE[t][0]}" title="${TONE[t][1]}"></span>` : '';
+const toneLegend = () => `<div class="tone-legend"><span><i class="pay-mark ok"></i> دافع</span><span><i class="pay-mark one"></i> عليه شهر واحد</span><span><i class="pay-mark many"></i> عليه أكتر من شهر</span></div>`;
+window.toneOf = toneOf; window.toneMark = toneMark;
 function groupMonthRows(gid) {
   const st = App.st;
   const rows = groupMembers(gid).map(({ student: s, enrollment: e }) => ({ student: s, enrollment: e, ...E.monthStatus(st, s, e, App.C.ledgers.get(s.id)) }));
@@ -319,6 +329,7 @@ function monthsTab(g) {
     <div class="mbar" role="img" aria-label="توزيع الطلاب على شهورهم">${STAGES.filter(([k]) => cnt(k)).map(([k, l, c]) => `<span class="${c}" style="flex:${cnt(k)}"><b>${cnt(k)}</b></span>`).join('')}</div>
     <div class="legend" style="padding:0 4px">${STAGES.filter(([k]) => cnt(k)).map(([k, l, c]) => `<span><i class="lg-${c}"></i>${l.split(' — ')[0]} (${cnt(k)})</span>`).join('')}</div>
     <div class="banner blue">${ic('info', 18)}<span>كل طالب شهره بيبدأ من أول حصة ليه، فطلاب المجموعة الواحدة ممكن يكونوا في أماكن مختلفة. المربعات = حصص شهره: ✓ حضر · ✗ غاب · المنقّط = جاية بتاريخها.</span></div>
+    ${toneLegend()}
     <div class="chips">${[['all', 'الكل (' + rows.length + ')'], ['owe', 'عليهم فلوس (' + owe.length + ')'], ['paid', 'دافعين (' + rows.filter(r => r.due <= 0 && r.pay !== 'none').length + ')']].map(([k, l]) => `<button class="fchip ${f === k ? 'on' : ''}" data-act="grpFilter" data-f="${k}">${l}</button>`).join('')}</div>
     ${STAGES.map(([k, label, c, icn]) => {
       const list = shown.filter(r => r.stage === k).sort((a, b) => b.due - a.due || a.student.name.localeCompare(b.student.name, 'ar'));
@@ -331,10 +342,10 @@ function monthsTab(g) {
           if (r.stage === 'new') line = r.next ? 'أول حصة ليه ' + E.fmtDate(r.next) : 'مفيش حصص جاية';
           else if (r.stage === 'done') line = `خلص الشهر ${r.cycle}${r.next ? ` · الشهر ${r.cycle + 1} يبدأ ${E.fmtDate(r.next)}${r.price ? ' (+' + money(r.price) + ')' : ''}` : ''}`;
           else line = `الشهر ${r.cycle} · حصة ${r.pos} من 4${r.nextMonthAt ? ' · شهره الجديد ' + E.fmtShort(r.nextMonthAt) : ''}`;
-          return `<div class="mrow ${r.cycle ? 'tint cy' + ((r.cycle - 1) % 4) : ''}">
+          return `<div class="mrow ${r.cycle ? 'tint cy' + ((r.cycle - 1) % 4) : ''} ${r.tone ? 'tone-' + TONE[r.tone][0] : ''}">
             <a class="row tap" href="#/student/${s.id}" style="gap:10px;text-decoration:none;color:inherit;min-width:0;flex:1">
               <span class="avatar ${r.due > 0 ? 'red' : r.pay === 'paid' ? 'green' : ''}" style="width:38px;height:38px">${esc(initial(s.name))}</span>
-              <span class="grow stack" style="gap:5px;min-width:0"><span class="row between" style="gap:6px"><span class="b ellipsis">${esc(s.name)}</span>${PAYTAG(r)}</span>
+              <span class="grow stack" style="gap:5px;min-width:0"><span class="row between" style="gap:6px"><span class="row b ellipsis" style="gap:6px">${toneMark(r.tone)}${esc(s.name)}</span>${PAYTAG(r)}</span>
                 <span class="small muted">${r.cycle ? `<span class="cy-tag">ش${r.cycle}</span> ` : ''}${line}${r.lag ? ` · <b style="color:${r.lag < 0 ? 'var(--red)' : 'var(--blue-text)'}">${r.lag < 0 ? 'ورا زمايله' : 'قدامهم'} بـ ${Math.abs(r.lag)} ${Math.abs(r.lag) === 1 ? 'حصة' : 'حصص'}</b>` : ''}</span>${slots(r)}</span></a>
             ${r.due > 0 ? `<div class="row" style="gap:6px;margin-top:8px;padding-inline-start:48px"><button class="btn sm ghost" data-act="pay" data-s="${s.id}" style="min-height:34px">${ic('plus', 15, 2.4)} دفعة</button>${s.phone ? `<button class="btn sm green" data-act="waStudent" data-s="${s.id}" style="min-height:34px">${ic('chat', 15)} تذكير</button>` : ''}</div>` : ''}
           </div>`;
@@ -368,12 +379,12 @@ Print.groupStatus = o => {
   const mk = { p: ['p', '✓'], a: ['a', '✗'], none: ['o', '–'], future: ['f', ''] };
   const owe = rows.filter(r => r.due > 0);
   const html = `<div class="boxes"><div>الطلاب<b>${rows.length}</b></div><div class="g">دافعين شهرهم<b class="green">${rows.filter(r => r.pay === 'paid' && r.oldDue <= 0).length}</b></div><div class="r">عليهم فلوس<b class="red">${owe.length}</b></div><div class="r">إجمالي المطلوب<b class="red">${f0(owe.reduce((t, r) => t + r.due, 0))} ج</b></div></div>
-    <div class="note">كل طالب شهره بيبدأ من أول حصة ليه · ✓ حضر · ✗ غاب · – متسجلش · المربع الفاضي = حصة جاية بتاريخها</div>` +
+    <div class="note"><span class="rt-ok" style="padding:1px 6px">أخضر = دافع</span> · <span class="rt-one" style="padding:1px 6px">أصفر = عليه شهر</span> · <span class="rt-many" style="padding:1px 6px">أحمر = عليه أكتر من شهر</span> · كل طالب شهره بيبدأ من أول حصة ليه · ✓ حضر · ✗ غاب · – متسجلش · المربع الفاضي = حصة جاية بتاريخها</div>` +
     STAGES.map(([k, label]) => {
       const list = rows.filter(r => r.stage === k).sort((a, b) => a.student.name.localeCompare(b.student.name, 'ar'));
       if (!list.length) return '';
       return `<h2>${label} (${list.length})</h2><table><thead><tr><th>#</th><th>الطالب</th><th class="c">الشهر</th><th>حصص الشهر</th><th>الشهر الجديد</th><th>الدفع</th><th>المطلوب</th></tr></thead><tbody>
-        ${list.map((r, i) => `<tr>${td(i + 1, 'c')}${td('<b>' + esc(r.student.name) + '</b>')}${td(r.cycle || '—', 'c n')}${td(r.cur.concat(r.coming).slice(0, 4).map(x => `<span class="mk ${mk[x.mark][0]}">${mk[x.mark][1]}</span><span class="muted n" style="font-size:7.5pt"> ${E.fmtShort(x.date)}</span>`).join(' &nbsp;'))}${td(r.stage === 'done' ? (r.next ? E.fmtShort(r.next) : '—') : r.nextMonthAt ? E.fmtShort(r.nextMonthAt) : '—', 'n')}${td(r.oldDue > 0 ? '<span class="tag r">شهر قديم</span>' : r.pay === 'paid' ? '<span class="tag g">دفع</span>' : r.pay === 'partial' ? '<span class="tag a">جزء</span>' : r.pay === 'unpaid' ? '<span class="tag r">مدفعش</span>' : '<span class="tag x">لسه</span>')}${td(r.due > 0 ? '<b class="red">' + f0(r.due) + ' ج</b>' : '—', 'n')}</tr>`).join('')}</tbody></table>`;
+        ${list.map((r, i) => `<tr class="${r.tone ? 'rt-' + TONE[r.tone][0] : ''}">${td(i + 1, 'c')}${td('<b>' + esc(r.student.name) + '</b>')}${td(r.cycle || '—', 'c n')}${td(r.cur.concat(r.coming).slice(0, 4).map(x => `<span class="mk ${mk[x.mark][0]}">${mk[x.mark][1]}</span><span class="muted n" style="font-size:7.5pt"> ${E.fmtShort(x.date)}</span>`).join(' &nbsp;'))}${td(r.stage === 'done' ? (r.next ? E.fmtShort(r.next) : '—') : r.nextMonthAt ? E.fmtShort(r.nextMonthAt) : '—', 'n')}${td(r.oldDue > 0 ? '<span class="tag r">شهر قديم</span>' : r.pay === 'paid' ? '<span class="tag g">دفع</span>' : r.pay === 'partial' ? '<span class="tag a">جزء</span>' : r.pay === 'unpaid' ? '<span class="tag r">مدفعش</span>' : '<span class="tag x">لسه</span>')}${td(r.due > 0 ? '<b class="red">' + f0(r.due) + ' ج</b>' : '—', 'n')}</tr>`).join('')}</tbody></table>`;
     }).join('');
   doPrint('حالة المجموعة: ' + sub.name, E.GRADES[sub.grade] + ' · ' + E.groupLabel(st, g) + ' · ' + E.fmtDate(E.today()), html);
 };

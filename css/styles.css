@@ -623,3 +623,15 @@ h1, h2, h3, .brand-name, .money-big, .num { letter-spacing: -.2px; }
 .lock { background: var(--hero); }
 .lift { position: relative; z-index: 1; }
 .mc-pct { direction: ltr; }
+
+/* ---------- v2.5: لون صف الطالب حسب الفلوس ---------- */
+.pay-mark { width: 12px; height: 12px; border-radius: 4px; display: inline-block; flex-shrink: 0; vertical-align: -1px; }
+.pay-mark.ok { background: #16A34A; } .pay-mark.one { background: #EAB308; } .pay-mark.many { background: #DC2626; }
+.tone-legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted-2); padding: 0 4px; }
+.tone-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.card.tight .tone-ok, .card.tight .tone-one, .card.tight .tone-many { margin-inline: -10px; padding-inline: 10px; border-radius: 12px; }
+.card.tight .mrow.tint.tone-ok, .card.tight .mrow.tint.tone-one, .card.tight .mrow.tint.tone-many { margin-inline-start: -10px; padding-inline-start: 8px; }
+.tone-ok { background: #EEFAF2; } .tone-one { background: #FFF9DB; } .tone-many { background: #FDECEC; }
+.card.tight .tone-ok + .tone-ok, .card.tight .tone-one + .tone-one, .card.tight .tone-many + .tone-many { margin-top: 2px; }
+.ad.c { background: var(--blue-soft); color: var(--blue-text); }
+.rpt tr.rt-ok td, .rpt .rt-ok { background: #EAF7EF; } .rpt tr.rt-one td, .rpt .rt-one { background: #FFF6CC; } .rpt tr.rt-many td, .rpt .rt-many { background: #FBE3E3; }

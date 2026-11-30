@@ -1,5 +1,5 @@
 /* حصصي — Service Worker: يشغّل التطبيق من غير نت */
-const VERSION = 'hesasy-v2.4.0';
+const VERSION = 'hesasy-v2.5.0';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/styles.css',
   'css/fonts.css', 'fonts/cairo-arabic-400-normal.woff2', 'fonts/cairo-latin-400-normal.woff2', 'fonts/cairo-arabic-500-normal.woff2', 'fonts/cairo-latin-500-normal.woff2', 'fonts/cairo-arabic-600-normal.woff2', 'fonts/cairo-latin-600-normal.woff2', 'fonts/cairo-arabic-700-normal.woff2', 'fonts/cairo-latin-700-normal.woff2', 'fonts/cairo-arabic-800-normal.woff2', 'fonts/cairo-latin-800-normal.woff2', 'fonts/alexandria-arabic-500-normal.woff2', 'fonts/alexandria-latin-500-normal.woff2', 'fonts/alexandria-arabic-600-normal.woff2', 'fonts/alexandria-latin-600-normal.woff2', 'fonts/alexandria-arabic-700-normal.woff2', 'fonts/alexandria-latin-700-normal.woff2', 'fonts/alexandria-arabic-800-normal.woff2', 'fonts/alexandria-latin-800-normal.woff2',

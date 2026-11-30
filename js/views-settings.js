@@ -70,6 +70,9 @@ Views.settings = () => {
         <div class="set-row"><span class="stack"><span class="b">تغيير باسورد الأدمن</span><span class="small muted">للتصفير واسترجاع النسخ والحذف النهائي</span></span><button class="btn sm ghost" data-act="changeAdmin">${ic('shield', 16)} تغيير</button></div>
       </div></section>
 
+    <section style="display:flex;flex-direction:column;gap:8px"><h2 class="label-sm">مراجعة الحساب</h2>
+      <button class="card row tap" data-act="audit" style="gap:12px;text-align:right;border:0;width:100%"><span class="task-ic green" style="width:42px;height:42px;border-radius:14px;display:flex;align-items:center;justify-content:center">${ic('shield', 20)}</span><span class="grow stack" style="gap:2px"><span class="b">فحص الحساب والبيانات</span><span class="small muted">يدوّر على أي حاجة ممكن تغلّط الحساب: تواريخ التحاق غريبة، دفعات متكررة، مجموعات ممسوحة…</span></span>${ic('chev', 18)}</button>
+    </section>
     <section style="display:flex;flex-direction:column;gap:8px"><h2 class="label-sm">النسخ الاحتياطي</h2>
       <div class="card" style="display:flex;flex-direction:column;gap:12px">
         <div class="banner green">${ic('check', 18)}<span>بيتعمل نسخة تلقائي كل يوم أول ما تفتح التطبيق، وبيتحفظ <b>آخر ${Backup.KEEP} نسخ بس</b> والأقدم بيتمسح لوحده.<br>آخر نسخة: <b>${S.backup.lastAuto ? E.fmtDate(S.backup.lastAuto) : 'لسه'}</b></span></div>
@@ -386,4 +389,18 @@ ACT.resetApp = async () => {
   if (r.wipeSecurity) { await Security.set({ pin: null, admin: null, bio: null, lock: true }); location.hash = '#/home'; location.reload(); return; }
   go('home'); render();
   toast('البرنامج اتصفّر — ابدأ من جديد', { sound: 'ok', ms: 4000 });
+};
+
+ACT.audit = () => {
+  const L = E.auditData(App.st);
+  const col = { err: 'red', warn: 'amber', info: 'blue' }, lab = { err: 'لازم يتصلح', warn: 'راجعه', info: 'للعلم' };
+  const n = k => L.filter(x => x.level === k).length;
+  const sh = sheet(`<h2>فحص الحساب والبيانات</h2>
+    ${L.length ? `<div class="row" style="gap:6px;flex-wrap:wrap">${['err', 'warn', 'info'].filter(n).map(k => `<span class="chip ${col[k]}">${n(k)} ${lab[k]}</span>`).join('')}</div>
+    <div class="card tight" style="box-shadow:none;border:1px solid var(--line);max-height:60vh;overflow:auto">${L.map(x => `<${x.studentId ? `a href="#/student/${x.studentId}" data-close` : 'div'} class="list-row tap" style="align-items:flex-start;text-decoration:none;color:inherit">
+      <span class="pay-mark ${x.level === 'err' ? 'many' : x.level === 'warn' ? 'one' : ''}" style="margin-top:6px;${x.level === 'info' ? 'background:var(--blue)' : ''}"></span>
+      <span class="grow stack" style="gap:2px"><span class="b sm">${esc(x.title)}</span><span class="small muted">${esc(x.detail)}</span></span>${x.studentId ? ic('chev', 16) : ''}</${x.studentId ? 'a' : 'div'}>`).join('')}</div>`
+    : `<div class="empty"><span class="ic" style="background:var(--green-soft);color:var(--green)">${ic('check', 30, 2.6)}</span><h3>كله سليم</h3><span class="sm">مفيش أي حاجة غريبة في الحساب أو البيانات</span></div>`}
+    <div class="small muted" style="line-height:1.7">${ic('info', 14)} الحساب نفسه بيتعمل من الأول بعد أي تعديل (الحصص المحسوبة × سعر الشهر − الدفعات)، فمفيش أرقام بتتجمع غلط مع الوقت. الفحص ده بيدوّر على أخطاء في البيانات اللي اتدخلت.</div>
+    <button class="btn ghost" data-close>تمام</button>`);
 };
