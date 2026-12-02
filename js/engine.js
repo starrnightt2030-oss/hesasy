@@ -841,6 +841,11 @@
       pays.forEach(p => { const k = p.date + '|' + p.amount; dupDay.set(k, (dupDay.get(k) || 0) + 1); });
       dupDay.forEach((n, k) => { if (n > 1) add('warn', s.name + ': دفعة متكررة', n + ' دفعات بنفس المبلغ في نفس اليوم (' + k.replace('|', ' · ') + ' ج) — اتأكد إنها مش متسجلة مرتين', s.id); });
     }
+    // مجموعة فاضية على مادة ومفيش مجموعة تانية لمادة أختها → ممكن تكون اتعملت على المادة الغلط
+    st.groups.forEach(g => {
+      const used = st.students.some(s => s.enrollments.some(e => (e.groupHist || []).some(h => h.groupId === g.id)));
+      if (!used && SUBJ[g.subjectId]) add('info', 'مجموعة فاضية: ' + SUBJ[g.subjectId].name + ' · ' + groupLabel(st, g), 'مفيهاش طلاب. لو المفروض تكون لمادة تانية، غيّر مادتها من تعديل المجموعة (علشان تظهر في النقل).');
+    });
     const ids = new Set(st.students.map(s => s.id));
     const orphanPays = st.payments.filter(p => !ids.has(p.studentId));
     if (orphanPays.length) add('warn', orphanPays.length + ' دفعة لطلاب ممسوحين', 'مش داخلة في أي حساب');

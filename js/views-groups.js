@@ -139,8 +139,9 @@ ACT.moveEnr = el => {
 /* ---------- شيت النقل (طالب أو أكتر) ---------- */
 function openTransfer(list, fromGid) {
   const st = App.st, from = E.groupById(st, fromGid);
+  if (!from) return missingGroupHelp(list[0] && list[0].e ? list[0].e.subjectId : null, fromGid);
   const targets = otherGroups(fromGid);
-  if (!targets.length) return toast('مفيش مجموعة تانية لنفس المادة — أضف مجموعة الأول من "المجموعات"', { type: 'warn', ms: 4500 });
+  if (!targets.length) return missingGroupHelp(from.subjectId, fromGid);
   const sub = E.SUBJ[from.subjectId];
   const sh = sheet(`<h2>نقل ${list.length === 1 ? esc(list[0].s.name) : list.length + ' طلاب'}</h2>
     <div class="small muted" style="margin-top:-8px">${esc(sub.name)} · من ${esc(E.groupLabel(st, from))}</div>
@@ -175,11 +176,39 @@ function openTransfer(list, fromGid) {
     const to = gEl.value, d = dEl.value || E.today();
     const tg = E.groupById(st, to);
     sh.close();
-    commit(S => { list.forEach(({ s, e }) => E.transferEnrollment(S, s.id, e.id, to, d)); App.ui.grpSel = null; },
+    commit(S => { list.forEach(({ s, e }) => { const fg = E.groupById(S, E.currentGroupId(e)); E.transferEnrollment(S, s.id, e.id, to, d); logEvent(S, s.id, 'move', 'اتنقل في ' + E.SUBJ[e.subjectId].name + ' من ' + (fg ? E.groupLabel(S, fg) : '—') + ' لـ ' + E.groupLabel(S, tg) + ' من حصة ' + E.fmtShort(d)); }); App.ui.grpSel = null; },
       (list.length === 1 ? 'اتنقل ' + esc(list[0].s.name) : 'اتنقل ' + list.length + ' طلاب') + ' لمجموعة ' + esc(E.groupLabel(st, tg)) + ' من ' + E.fmtShort(d), { ms: 4000 });
   };
 }
 window.openTransfer = openTransfer;
+
+/* مش لاقي المجموعة التانية في النقل؟ غالبًا اتعملت على مادة تانية بالغلط — نوضح ونصلح */
+function missingGroupHelp(subjectId, fromGid) {
+  const st = App.st, sub = E.SUBJ[subjectId];
+  if (!sub) return toast('مقدرناش نحدد مادة الطالب', { type: 'err' });
+  const used = g => st.students.some(s => s.enrollments.some(e => (e.groupHist || []).some(h => h.groupId === g.id)));
+  const same = st.groups.filter(g => g.subjectId === subjectId && g.id !== fromGid);
+  const sib = st.groups.filter(g => g.subjectId !== subjectId && E.SUBJ[g.subjectId] && E.SUBJ[g.subjectId].grade === sub.grade);
+  const sh = sheet(`<h2>مفيش مجموعة تانية لـ ${esc(sub.name)}</h2>
+    <div class="banner amber">${ic('info', 18)}<span>النقل بيعرض بس مجموعات <b>نفس المادة</b>. ${fromGid && !E.groupById(st, fromGid) ? 'ومجموعة الطالب الحالية مش موجودة.' : 'لو المجموعة التانية موجودة ومش ظاهرة، غالبًا اتعملت على مادة تانية بالغلط.'}</span></div>
+    ${sib.length ? `<div class="label-sm">مجموعات ${E.GRADES[sub.grade]} التانية</div>
+    <div class="card tight" style="box-shadow:none;border:1px solid var(--line)">${sib.map(g => {
+      const u = used(g);
+      return `<div class="list-row" style="gap:10px"><span class="grow stack" style="gap:2px;min-width:0"><span class="b ellipsis">${esc(E.groupLabel(st, g))}</span>
+        <span class="small muted">مسجلة على مادة: <b style="color:var(--ink)">${esc(E.SUBJ[g.subjectId].name)}</b>${u ? ' · فيها طلاب' : ' · فاضية'}</span></span>
+        ${u ? '' : `<button class="btn sm" data-fix="${g.id}">خليها ${esc(sub.short)}</button>`}</div>`;
+    }).join('')}</div>
+    <div class="small muted">${ic('info', 13)} تقدر تغيّر مادة المجموعة بس لو مفيهاش طلاب. لو فيها، افتحها وراجع.</div>` : ''}
+    <a class="btn ghost" href="#/groups" data-close>${ic('plus', 18)} أضف مجموعة ${esc(sub.name)} جديدة</a>
+    <button class="btn ghost" data-close>رجوع</button>`);
+  sh.el.addEventListener('click', ev => {
+    const b = ev.target.closest('[data-fix]'); if (!b) return;
+    const g = E.groupById(st, b.dataset.fix);
+    sh.close();
+    commit(S => { E.groupById(S, g.id).subjectId = subjectId; }, 'المجموعة بقت ' + sub.name + ' — جرّب النقل تاني', { ms: 4500 });
+  });
+}
+window.missingGroupHelp = missingGroupHelp;
 
 /* ---------- طباعة / نسخ ملخص الشهر ---------- */
 ACT.grpPrint = el => Print.groupMonth({ g: el.dataset.g, n: el.dataset.n });
@@ -428,12 +457,14 @@ ACT.moveStudent = el => {
       return `<div class="list-row" style="gap:10px">
         <span class="grow stack" style="gap:2px;min-width:0"><span class="b">${esc(E.SUBJ[r.e.subjectId].name)}</span>
           <span class="small muted ellipsis">دلوقتي: ${esc(r.g ? E.groupLabel(st, r.g) : '—')} · شهره ${P.cycle || 1}: حصة ${P.pos} من 4</span></span>
-        ${r.others.length ? `<button class="btn sm" data-mv="${r.e.id}">${ic('users', 15)} تحويل</button>` : '<span class="small muted" style="max-width:110px;text-align:center">مفيش مجموعة تانية للمادة دي</span>'}
+        ${r.others.length ? `<button class="btn sm" data-mv="${r.e.id}">${ic('users', 15)} تحويل</button>` : `<button class="btn sm ghost" data-help="${r.e.id}">مش لاقي المجموعة؟</button>`}
       </div>`;
     }).join('')}</div>
     ${can.length ? '' : `<a class="btn ghost" href="#/groups" data-close>${ic('plus', 18)} أضف مجموعة تانية</a>`}
     <button class="btn ghost" data-close>رجوع</button>`);
   sh.el.addEventListener('click', ev => {
+    const hb = ev.target.closest('[data-help]');
+    if (hb) { const e = s.enrollments.find(x => x.id === hb.dataset.help); sh.close(); return missingGroupHelp(e.subjectId, E.currentGroupId(e)); }
     const b = ev.target.closest('[data-mv]'); if (!b) return;
     const e = s.enrollments.find(x => x.id === b.dataset.mv);
     sh.close(); openTransfer([{ s, e }], E.currentGroupId(e));

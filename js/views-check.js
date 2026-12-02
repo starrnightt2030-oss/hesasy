@@ -63,6 +63,13 @@ Views.months = () => {
 
 /* ---------- تأكيد تعديل غياب يوم فات + سجل التعديلات ---------- */
 const MARK_NAME = { p: 'حاضر', a: 'غائب' };
+/* سجل تعديلات الطالب: نقل، تاريخ التحاق، دفعات، سحب، تعديل بيانات */
+function logEvent(st, sid, type, text) {
+  st.history = st.history || [];
+  st.history.unshift({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: new Date().toISOString(), sid, type, text });
+  if (st.history.length > 4000) st.history.length = 4000;
+}
+window.logEvent = logEvent;
 function logAtt(st, key, sid, from, to) {
   st.attLog = st.attLog || [];
   st.attLog.unshift({ at: new Date().toISOString(), key, sid, from: from || null, to: to || null });
@@ -148,8 +155,30 @@ window.studentAttHTML = s => {
       }).join('')}`).join('')}
       ${!showAll && !onlyMissing && months.length > 2 ? `<button class="btn sm soft block" style="margin:8px 0" data-act="stAttAll" data-s="${s.id}">عرض كل الحصص (${list.length})</button>` : ''}`;
   }).join('');
+  // شبكة الشهور: كل شهر ٤ مربعات (اضغط على أي حصة تعدّلها)
+  const grid = rows.map(({ e }) => {
+    const allS = E.enrollmentSessions(st, e, E.addDays(t, 35), true);
+    if (!allS.length) return '';
+    const cov = (e.groupHist || []).length > 1 ? E.coveredMap(st, e) : new Map();
+    const months = [];
+    allS.forEach((o, i) => { const m = Math.floor(i / 4); (months[m] = months[m] || []).push(o); });
+    const idx = months.findIndex(m => m.some(o => o.date >= t)), endM = idx === -1 ? months.length : idx + 1;
+    const showM = App.ui.stAttAll === s.id ? months.slice(0, endM) : months.slice(Math.max(0, endM - 3), endM);
+    return `<div class="mgrid-sub">${all.length > 1 ? `<div class="label-sm">${esc(E.SUBJ[e.subjectId].name)} · من ${E.fmtShort(e.startDate)}</div>` : ''}
+      ${showM.map(m => { const n = months.indexOf(m) + 1; return `<div class="mgrid-row"><span class="mgrid-n cy${(n - 1) % 4}"><span class="cy-tag">ش${n}</span></span><div class="mgrid">${[0, 1, 2, 3].map(j => {
+        const o = m[j];
+        if (!o) return '<span class="mbox empty"></span>';
+        const v = (st.attendance[o.key] || {})[s.id], fut = o.date > t || (o.date === t && minutesUntil(o.date, o.time) > 0);
+        return `<button class="mbox ${fut ? 'fut' : v === 'p' ? 'p' : v === 'a' ? 'a' : 'miss'}" data-act="attDay" data-k="${esc(o.key)}" data-s="${s.id}" aria-label="${E.fmtDate(o.date)}">
+          <b>${fut ? '' : v === 'p' ? '✓' : v === 'a' ? '✗' : '؟'}</b><span>${E.fmtShort(o.date)}</span></button>`;
+      }).join('')}</div></div>`; }).join('')}
+      ${[...cov.entries()].map(([k, kept]) => { const o = E.sessionByKey(st, k); return o ? `<div class="small" style="color:var(--blue-text);font-weight:600">${ic('layers', 13)} حصة ${E.fmtShort(o.date)} اتحسبت مع حصة ${E.fmtShort(kept.date)} (نفس أسبوع النقل)</div>` : ''; }).join('')}
+    </div>`;
+  }).join('');
   return `<section id="st-att" style="display:flex;flex-direction:column;gap:10px">
     <div class="sec-title"><h2>الحضور والغياب</h2></div>
+    ${grid ? `<div class="card mgrid-card">${grid}<div class="tone-legend" style="padding:6px 0 0"><span><i class="mbox-l p"></i> حضر</span><span><i class="mbox-l a"></i> غاب</span><span><i class="mbox-l miss"></i> متسجلش</span><span><i class="mbox-l fut"></i> جاية</span></div>
+      <div class="small muted">${ic('info', 13)} اضغط على أي حصة علشان تسجل أو تعدّل حضورها</div></div>` : ''}
     <div class="grid3">
       <div class="stat green" style="text-align:center"><span class="v">${P}</span><span class="k">حضر</span></div>
       <div class="stat red" style="text-align:center"><span class="v">${A}</span><span class="k">غاب</span></div>
@@ -160,10 +189,29 @@ window.studentAttHTML = s => {
       ${all.length > 1 ? [['', 'كل المواد'], ...all.map(x => [x.e.id, E.SUBJ[x.e.subjectId].short])].map(([k, l]) => `<button class="fchip ${subF === k ? 'on' : ''}" data-act="stAttSub" data-e="${k}">${esc(l)}</button>`).join('') : ''}
       ${N ? `<button class="fchip ${onlyMissing ? 'on' : ''}" data-act="stAttMiss" style="${onlyMissing ? '' : 'border-color:#F3C4C0;color:var(--red)'}">متسجلش بس (${N})</button>` : ''}
     </div>
-    <div class="card tight">${body || '<div class="sm muted" style="padding:14px 0">لسه مفيش حصص اتعملت</div>'}</div>
+    ${grid && !onlyMissing && App.ui.stAttList !== s.id ? `<button class="btn soft block" data-act="stAttList" data-s="${s.id}">${ic('chevDown', 18)} عرض الحصص كقايمة بالتفصيل</button>` : `<div class="card tight">${body || '<div class="sm muted" style="padding:14px 0">لسه مفيش حصص اتعملت</div>'}</div>`}
     <div class="small muted" style="padding:0 4px">${ic('info', 13)} تعديل حضور أو غياب متسجل في يوم فات بيطلب تأكيد وبيتسجل في سجل التعديلات.</div>
   </section>`;
 };
 ACT.stAttSub = el => { App.ui.stAttSub = el.dataset.e; render(); };
 ACT.stAttMiss = () => { App.ui.stAttMiss = !App.ui.stAttMiss; render(); };
 ACT.stAttAll = el => { App.ui.stAttAll = el.dataset.s; render(); };
+ACT.stAttList = el => { App.ui.stAttList = el.dataset.s; render(); };
+
+/* شيت حصة واحدة من ملف الطالب: حاضر / غائب / مسح */
+ACT.attDay = el => {
+  const st = App.st, k = el.dataset.k, sid = el.dataset.s, o = E.sessionByKey(st, k);
+  if (!o) return;
+  const g = E.groupById(st, o.groupId), v = (st.attendance[k] || {})[sid];
+  const sh = sheet(`<h2>حصة ${E.fmtDate(o.date)}</h2>
+    <div class="sm muted" style="margin-top:-8px">${esc(E.SUBJ[g.subjectId].name)} · ${esc(E.groupLabel(st, g))} · ${E.fmtTime(o.time)}</div>
+    <div class="banner ${v === 'p' ? 'green' : v === 'a' ? 'red' : 'amber'}">${ic(v ? 'check' : 'alert', 18)}<span>دلوقتي: <b>${v === 'p' ? 'حاضر' : v === 'a' ? 'غائب' : 'متسجلش'}</b></span></div>
+    <div class="grid2"><button class="btn green lg" data-v="p" ${v === 'p' ? 'disabled' : ''}>${ic('check', 20, 2.6)} حاضر</button><button class="btn danger lg" data-v="a" ${v === 'a' ? 'disabled' : ''}>${ic('x', 20, 2.6)} غائب</button></div>
+    ${v ? `<button class="btn ghost" data-v="${v}" data-clear="1">${ic('undo', 18)} امسح التسجيل</button>` : ''}
+    <a class="btn ghost" href="#/session/${encodeURIComponent(k)}" data-close>${ic('users', 18)} افتح الحصة كلها</a>`, { center: true });
+  sh.el.addEventListener('click', ev => {
+    const b = ev.target.closest('[data-v]'); if (!b || b.disabled) return;
+    sh.close();
+    ACT.att({ dataset: { k, s: sid, v: b.dataset.v } });
+  });
+};
