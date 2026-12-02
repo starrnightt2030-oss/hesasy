@@ -71,7 +71,8 @@ Views.student = id => {
   let pres = 0, abs = 0, total = 0;
   s.enrollments.forEach(e => E.enrollmentSessions(st, e, t).forEach(o => { total++; const v = (st.attendance[o.key] || {})[s.id]; if (v === 'p') pres++; else if (v === 'a') abs++; }));
   const ens = s.enrollments.slice().sort((a, b) => (a.endDate ? 1 : 0) - (b.endDate ? 1 : 0));
-  const tabs = [['money', 'الحساب'], ['subjects', 'المواد'], ['att', 'الحضور'], ...(s.grade === 3 ? [['grades', 'الدرجات']] : [])];
+  const tabs = [['money', 'الحساب'], ['att', 'الحضور'], ['subjects', 'المواد'], ...(s.grade === 3 ? [['grades', 'الدرجات']] : []), ['log', 'السجل']];
+  const firstStart = s.enrollments.filter(e => !e.endDate).map(e => e.startDate).sort()[0] || (s.enrollments.map(e => e.startDate).sort()[0]);
   if (App.ui.stuTabFor !== id) { App.ui.stuTabFor = id; App.ui.stuTab = null; }
   const tab = tabs.some(x => x[0] === App.ui.stuTab) ? App.ui.stuTab : 'money';
   return `
@@ -82,7 +83,8 @@ Views.student = id => {
     </div>
     <div class="row" style="gap:14px"><span class="avatar lg">${esc(initial(s.name))}</span>
       <div class="stack" style="gap:6px;min-width:0"><h1 style="font-size:22px">${esc(s.name)}</h1>
-        <div class="row" style="gap:6px;flex-wrap:wrap">${gradeChip(s.grade)}${mt.offer ? `<span class="chip glass">${mt.offer} · ${money(mt.total)}</span>` : act.length ? `<span class="chip glass">${act.length} ${act.length === 1 ? 'مادة' : 'مواد'} · ${money(mt.total)} شهريًا</span>` : ''}${s.status === 'withdrawn' ? '<span class="chip red">منسحب</span>' : ''}</div></div></div>
+        <div class="row" style="gap:6px;flex-wrap:wrap">${gradeChip(s.grade)}${mt.offer ? `<span class="chip glass">${mt.offer} · ${money(mt.total)}</span>` : act.length ? `<span class="chip glass">${act.length} ${act.length === 1 ? 'مادة' : 'مواد'} · ${money(mt.total)} شهريًا</span>` : ''}${s.status === 'withdrawn' ? '<span class="chip red">منسحب</span>' : ''}</div>
+        ${firstStart ? `<button class="join-chip" data-act="editStart" data-s="${s.id}" ${s.enrollments.some(e => !e.endDate) ? '' : 'disabled'}>${ic('cal', 14)} ملتحق من ${E.fmtDate(firstStart)} ${s.enrollments.some(e => !e.endDate) ? ic('edit', 13) : ''}</button>` : ''}</div></div>
   </header>
   <main class="wrap lift">
     <section class="card big" style="display:flex;flex-direction:column;gap:14px">
@@ -119,6 +121,7 @@ Views.student = id => {
     ${tab === 'subjects' ? `
     <section style="display:flex;flex-direction:column;gap:10px">
       <div class="sec-title"><h2>المواد والدورات</h2>${act.length ? `<button class="link" data-act="withdraw" data-s="${s.id}">سحب من مادة</button>` : ''}</div>
+      ${s.enrollments.some(e => !e.endDate) ? `<button class="btn soft" data-act="editStart" data-s="${s.id}">${ic('cal', 18)} تعديل تاريخ الالتحاق (أول حصة)</button>` : ''}
       <div class="card tight">${ens.length ? ens.map(e => {
         const ended = !!e.endDate && e.endDate < t;
         const pos = E.cyclePosition(st, e, t);
@@ -134,8 +137,8 @@ Views.student = id => {
         else chip = '<span class="chip green">مدفوعة</span>';
         return `<div style="padding:12px 0;display:flex;flex-direction:column;gap:8px;${e.endDate ? 'opacity:.7' : ''}">
           <div class="row between" style="align-items:flex-start"><div class="stack"><span class="b">${esc(E.SUBJ[e.subjectId].name)}</span>
-            <span class="small muted">${esc(E.groupLabel(st, E.groupById(st, gid)))}${lastC && lastC.bundle ? ' · نصيبها من العرض ' + money(lastC.price) : lastC ? ' · ' + money(lastC.price) : ''}</span></div>${chip}</div>
-          ${!e.endDate && st.groups.some(x => x.subjectId === e.subjectId && x.id !== gid) ? `<button class="btn sm soft" data-act="moveEnr" data-s="${s.id}" data-e="${e.id}" style="align-self:flex-start">${ic('users', 16)} نقل لمجموعة تانية</button>` : ''}
+            <span class="small muted">من ${E.fmtShort(e.startDate)} · ${esc(E.groupLabel(st, E.groupById(st, gid)))}${lastC && lastC.bundle ? ' · نصيبها من العرض ' + money(lastC.price) : lastC ? ' · ' + money(lastC.price) : ''}</span></div>${chip}</div>
+          ${!e.endDate ? `<button class="btn sm soft" data-act="moveEnr" data-s="${s.id}" data-e="${e.id}" style="align-self:flex-start">${ic('users', 16)} نقل لمجموعة تانية</button>` : ''}
           ${!e.endDate && !notYet ? `<div class="row" style="gap:10px"><div class="cycle-dots">${[1, 2, 3, 4].map(i => `<span class="${i <= pos.pos ? 'on' : ''}"></span>`).join('')}</div><span class="small muted">الدورة ${pos.cycle} · حصة ${pos.pos} من 4</span></div>` : ''}
         </div>`;
       }).join('') : '<div class="sm muted" style="padding:14px 0">مفيش مواد</div>'}</div>
@@ -155,11 +158,45 @@ Views.student = id => {
     </section>
     ${studentAttHTML(s)}
     ` : ''}
+    ${tab === 'log' ? studentLogHTML(s) : ''}
     ${tab === 'grades' ? `
     ${s.grade === 3 ? projectStudentSections(s) : ''}
     ` : ''}
   </main>`;
 };
+
+/* ---------- سجل تعديلات الطالب ---------- */
+const LOG_T = { pay: ['wallet', 'green', 'money'], paydel: ['trash', 'red', 'money'], move: ['users', 'blue', 'move'], start: ['cal', 'violet', 'move'], enroll: ['plus', 'blue', 'move'], withdraw: ['logout', 'red', 'move'], new: ['user', 'green', 'move'], edit: ['edit', 'gray', 'move'], att: ['check', 'amber', 'att'] };
+const MARKN = { p: 'حاضر', a: 'غائب' };
+function studentLog(s) {
+  const st = App.st;
+  const ev = (st.history || []).filter(x => x.sid === s.id).map(x => ({ at: x.at, type: x.type, text: x.text }));
+  (st.attLog || []).filter(x => x.sid === s.id).forEach(x => {
+    const o = E.sessionByKey(st, x.key), g = o && E.groupById(st, o.groupId);
+    ev.push({ at: x.at, type: 'att', text: 'غياب حصة ' + (g ? E.SUBJ[g.subjectId].short + ' ' : '') + (o ? E.fmtShort(o.date) : '') + ': ' + (MARKN[x.from] || 'متسجلش') + ' ← ' + (MARKN[x.to] || 'متسجلش'), key: x.key });
+  });
+  return ev.sort((a, b) => b.at.localeCompare(a.at));
+}
+function studentLogHTML(s) {
+  const f = App.ui.logF || 'all';
+  const all = studentLog(s);
+  const L = all.filter(x => f === 'all' || LOG_T[x.type] && LOG_T[x.type][2] === f);
+  const days = [];
+  L.forEach(x => { const d = E.iso(new Date(x.at)); let g = days.find(y => y.d === d); if (!g) days.push(g = { d, rows: [] }); g.rows.push(x); });
+  const n = k => all.filter(x => LOG_T[x.type] && LOG_T[x.type][2] === k).length;
+  return `<section class="sec">
+    <div class="sec-title"><h2>سجل التعديلات</h2><span class="count-pill">${all.length}</span></div>
+    <div class="chips">${[['all', 'الكل'], ['money', 'الفلوس (' + n('money') + ')'], ['move', 'النقل والتواريخ (' + n('move') + ')'], ['att', 'تعديل الغياب (' + n('att') + ')']].map(([k, l]) => `<button class="fchip ${f === k ? 'on' : ''}" data-act="logF" data-k="${k}">${l}</button>`).join('')}</div>
+    ${days.length ? days.map(g => `<div class="log-day"><span>${E.fmtDate(g.d)}</span></div><div class="card tight">${g.rows.map(x => {
+      const T = LOG_T[x.type] || ['info', 'gray'];
+      const tm = new Date(x.at).toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' });
+      return `<div class="list-row log-row" style="align-items:flex-start"><span class="log-ic ${T[1]}">${ic(T[0], 16)}</span>
+        <span class="grow sm" style="line-height:1.6">${esc(x.text)}</span><span class="small muted" style="white-space:nowrap">${tm}</span></div>`;
+    }).join('')}</div>`).join('')
+    : `<div class="card sm muted" style="text-align:center;line-height:1.8">مفيش تعديلات متسجلة${f === 'all' ? '' : ' من النوع ده'}.<br>من دلوقتي أي نقل أو تغيير تاريخ أو دفعة أو حذف دفعة بيتسجل هنا بتاريخه ووقته.</div>`}
+  </section>`;
+}
+ACT.logF = el => { App.ui.logF = el.dataset.k; render(); };
 
 /* ---------- الدفع ---------- */
 ACT.pay = el => {
@@ -183,7 +220,7 @@ ACT.pay = el => {
     sh.close();
     if (kind !== 'discount') localStorage.setItem('hesasy-method', method);
     const p = { id: E.uid(App.st), studentId: s.id, amount, date, kind, note }; if (kind !== 'discount') p.method = method;
-    commit(st => st.payments.push(p), (kind === 'discount' ? 'اتسجل خصم ' : 'اتسجلت دفعة ') + fmt(amount) + ' ج' + (kind !== 'discount' ? ' · ' + E.METHODS[method] : ''));
+    commit(st => { st.payments.push(p); logEvent(st, s.id, 'pay', (kind === 'discount' ? 'خصم / إعفاء ' : 'دفعة ') + fmt(amount) + ' ج' + (kind !== 'discount' ? ' (' + E.METHODS[method] + ')' : '') + ' بتاريخ ' + E.fmtShort(date) + (note ? ' — ' + note : '')); }, (kind === 'discount' ? 'اتسجل خصم ' : 'اتسجلت دفعة ') + fmt(amount) + ' ج' + (kind !== 'discount' ? ' · ' + E.METHODS[method] : ''));
     const L2 = App.C.ledgers.get(s.id);
     if (s.phone && kind === 'cash') setTimeout(() => toast('ابعت إيصال لولي الأمر؟', { type: 'warn', icon: 'chat', action: 'واتساب', ms: 6000, onAction: () => window.open(waLink(s.phone, `إيصال استلام 🧾\nالطالب: ${s.name}\nالمبلغ: ${fmt(amount)} جنيه\nطريقة الدفع: ${E.METHODS[method]}\nالتاريخ: ${E.fmtDate(date)}\n${L2.due > 0 ? 'المتبقي: ' + fmt(L2.due) + ' جنيه' : 'الحساب خالص ✅'}\n${App.st.settings.appName}`), '_blank') }), 400);
   };
@@ -191,7 +228,11 @@ ACT.pay = el => {
 ACT.delPay = async el => {
   if (!(await askPin('حذف دفعة', 'لازم الباسورد علشان تحذف دفعة'))) return;
   if (!(await confirmBox({ title: 'حذف الدفعة؟', text: 'الحساب هيتعاد حسابه من غيرها.', ok: 'حذف', danger: true, icon: 'trash' }))) return;
-  commit(st => { st.payments = st.payments.filter(p => p.id !== el.dataset.p); }, 'الدفعة اتحذفت', { type: 'warn' });
+  commit(st => {
+    const p = st.payments.find(x => x.id === el.dataset.p);
+    st.payments = st.payments.filter(x => x.id !== el.dataset.p);
+    if (p) logEvent(st, p.studentId, 'paydel', 'اتمسحت ' + (p.kind === 'discount' ? 'خصم ' : 'دفعة ') + fmt(p.amount) + ' ج كانت بتاريخ ' + E.fmtShort(p.date) + (p.method ? ' (' + E.METHODS[p.method] + ')' : '') + (p.note ? ' — ' + p.note : ''));
+  }, 'الدفعة اتحذفت', { type: 'warn' });
 };
 ACT.waStudent = el => {
   const s = studentById(el.dataset.s), L = App.C.ledgers.get(s.id);
@@ -239,7 +280,7 @@ ACT.withdraw = el => {
     sh.close();
     commit(st => {
       const ss = st.students.find(x => x.id === s.id);
-      ss.enrollments.forEach(e => { if (ids.includes(e.id)) e.endDate = d < e.startDate ? e.startDate : d; });
+      ss.enrollments.forEach(e => { if (ids.includes(e.id)) { e.endDate = d < e.startDate ? e.startDate : d; logEvent(st, s.id, 'withdraw', 'اتسحب من ' + E.SUBJ[e.subjectId].name + ' بتاريخ ' + E.fmtShort(e.endDate)); } });
       if (ss.enrollments.every(e => e.endDate)) ss.status = 'withdrawn';
     }, all ? 'اتلغى اشتراك الطالب' : 'اتسحب من المادة', { type: 'warn' });
   };
@@ -254,6 +295,70 @@ ACT.delStudent = async el => {
     Object.values(st.attendance).forEach(a => delete a[s.id]);
     Object.keys(st.projectPays).forEach(k => { if (k.endsWith('|' + s.id)) delete st.projectPays[k]; });
   }, 'الطالب اتحذف', { type: 'warn' });
+};
+
+/* ---------- تعديل تاريخ الالتحاق ---------- */
+ACT.editStart = el => {
+  const st = App.st, s = studentById(el.dataset.s);
+  if (!s) return;
+  const ens = s.enrollments.filter(e => !e.endDate);
+  if (!ens.length) return toast('الطالب مش مشترك في مواد دلوقتي', { type: 'warn' });
+  const t = E.today();
+  const firstG = e => (e.groupHist || []).slice().sort((a, b) => a.from.localeCompare(b.from))[0].groupId;
+  const chipsFor = (e, val) => {
+    const list = E.occurrences(st, firstG(e), E.addDays(e.startDate < val ? e.startDate : val, -42), E.addDays(e.startDate > val ? e.startDate : val, 28)).filter(o => o.status === 'normal');
+    return list.map(o => `<button type="button" class="fchip ${o.date === val ? 'on' : ''}" data-pick="${o.date}">${E.DAY_NAMES[E.parse(o.date).getDay()]} ${E.fmtShort(o.date)}${o.date === e.startDate ? ' ●' : ''}</button>`).join('');
+  };
+  const sh = sheet(`<h2>تعديل تاريخ الالتحاق</h2>
+    <div class="sm muted" style="margin-top:-8px">${esc(s.name)} · الحصص بتتحسب من التاريخ ده (● = التاريخ الحالي)</div>
+    ${ens.map(e => `<div class="card" data-e="${e.id}" style="box-shadow:none;border:1px solid var(--line);display:flex;flex-direction:column;gap:8px">
+      <div class="row between"><span class="b">${esc(E.SUBJ[e.subjectId].name)}</span><span class="small muted">${esc(E.groupLabel(st, E.groupById(st, firstG(e))))}</span></div>
+      <label class="row small muted" style="gap:10px">أول حصة<input class="input sm grow" type="date" data-d value="${e.startDate}" max="${E.addDays(t, 60)}"></label>
+      <div class="chips" data-chips>${chipsFor(e, e.startDate)}</div>
+    </div>`).join('')}
+    ${ens.length > 1 ? `<button type="button" class="btn sm soft" id="es-same" style="align-self:flex-start">${ic('layers', 16)} نفس الأسبوع لكل المواد</button>` : ''}
+    <div id="es-prev"></div>
+    <div class="grid2"><button class="btn ghost" data-close>رجوع</button><button class="btn" id="es-ok" disabled>${ic('check', 18)} حفظ التاريخ</button></div>`);
+  const read = () => $$('[data-e]', sh.el).map(c => ({ enrollmentId: c.dataset.e, date: $('[data-d]', c).value }));
+  const preview = () => {
+    const ch = read().filter(x => x.date);
+    const P = E.startDatePreview(st, s, ch);
+    const rows = P.rows;
+    $('#es-ok', sh.el).disabled = !rows.length || rows.some(r => r.error);
+    if (!rows.length) { $('#es-prev', sh.el).innerHTML = ''; return; }
+    const dTot = P.after.total - P.before.total;
+    $('#es-prev', sh.el).innerHTML = `<div class="card tight" style="background:var(--ground);box-shadow:none">${rows.map(r => r.error ? `<div class="list-row"><span class="b sm grow">${esc(E.SUBJ[r.e.subjectId].name)}</span><span class="chip red">${esc(r.error)}</span></div>` : `
+      <div class="list-row" style="flex-direction:column;align-items:stretch;gap:4px">
+        <span class="row between"><span class="b sm">${esc(E.SUBJ[r.e.subjectId].name)}</span><span class="small">${E.fmtShort(r.from)} ← <b>${E.fmtShort(r.to)}</b></span></span>
+        <span class="small muted">الحصص المحسوبة: ${r.before} ← <b style="color:var(--ink)">${r.after}</b> · ${r.after ? `الشهر ${r.cycAfter} حصة ${r.posAfter} من 4` : 'لسه مبدأش'}</span>
+        ${r.removedMarked.length ? `<span class="small" style="color:var(--accent-text);font-weight:600">${r.removedMarked.length} حصة متسجل فيها حضور/غياب قبل التاريخ الجديد مش هتتحسب (التسجيل بيفضل محفوظ — لو رجّعت التاريخ يرجع)</span>` : ''}
+        ${r.added.length ? `<span class="small" style="color:var(--blue-text);font-weight:600">${r.added.length} حصة هتتضاف عليه — ${r.added.filter(o => !(st.attendance[o.key] || {})[s.id]).length ? 'سجّل حضورها بعد الحفظ' : 'حضورها متسجل'}</span>` : ''}
+      </div>`).join('')}</div>
+      <div class="banner ${dTot ? 'amber' : 'green'}">${ic(dTot ? 'wallet' : 'check', 18)}<span>${dTot ? `إجمالي الحساب هيبقى <b>${money(P.after.total)}</b> بدل ${money(P.before.total)} (${dTot > 0 ? '+' : ''}${fmt(dTot)} ج) · المطلوب منه دلوقتي: <b>${money(P.after.due)}</b>${P.after.credit ? ' · ليه رصيد ' + money(P.after.credit) : ''}` : 'الحساب مش هيتغير — بس عدد الحصص ومكانه في الشهر هيتظبطوا'}</span></div>`;
+  };
+  sh.el.addEventListener('click', ev => {
+    const b = ev.target.closest('[data-pick]'); if (!b) return;
+    const c = b.closest('[data-e]'); $('[data-d]', c).value = b.dataset.pick;
+    $$('[data-pick]', c).forEach(x => x.classList.toggle('on', x === b)); preview();
+  });
+  sh.el.addEventListener('change', ev => { if (ev.target.matches('[data-d]')) { const c = ev.target.closest('[data-e]'), e = s.enrollments.find(x => x.id === c.dataset.e); $('[data-chips]', c).innerHTML = chipsFor(e, ev.target.value || e.startDate); preview(); } });
+  if ($('#es-same', sh.el)) $('#es-same', sh.el).onclick = () => {
+    // أول حصة لكل مادة في نفس أسبوع المادة الأولى
+    const cards = $$('[data-e]', sh.el), d0 = $('[data-d]', cards[0]).value; if (!d0) return;
+    const w = E.weekOf(d0);
+    cards.forEach(c => { const e = s.enrollments.find(x => x.id === c.dataset.e); const o = E.occurrences(st, firstG(e), w, E.addDays(w, 6)).find(x => x.status === 'normal'); if (o) { $('[data-d]', c).value = o.date; $('[data-chips]', c).innerHTML = chipsFor(e, o.date); } });
+    preview();
+  };
+  preview();
+  $('#es-ok', sh.el).onclick = async () => {
+    const ch = read().filter(x => x.date);
+    sh.close();
+    await Backup.add(App.st, 'قبل تعديل تاريخ التحاق').catch(() => {});
+    commit(S => {
+      ch.forEach(x => { const e = s.enrollments.find(y => y.id === x.enrollmentId); if (e && x.date && x.date !== e.startDate) logEvent(S, s.id, 'start', 'تاريخ التحاق ' + E.SUBJ[e.subjectId].name + ' اتغير من ' + E.fmtShort(e.startDate) + ' لـ ' + E.fmtShort(x.date)); });
+      E.changeStartDates(S, s.id, ch);
+    }, 'تاريخ الالتحاق اتعدل — الحصص والحساب اتظبطوا', { ms: 4500 });
+  };
 };
 
 /* ---------- إضافة / تعديل طالب ---------- */
@@ -280,8 +385,9 @@ function studentForm(s) {
           <button type="button" class="check-row" data-act="sfToggle" aria-pressed="${!!e}"><span class="box">${ic('check', 16, 3)}</span><span class="grow b">${esc(sub.name)}</span><span class="small muted">${g === 3 ? money(st.settings.prices.project) : money(st.settings.prices.single)}</span></button>
           <div class="sf-more" ${e ? '' : 'hidden'} style="display:flex;flex-direction:column;gap:8px">
             ${groups.length ? `<label class="row small muted" style="gap:10px">المجموعة<select class="input select sm grow" data-role="group" data-change="sfGroup">${groups.map(gg => `<option value="${gg.id}" ${gg.id === gid ? 'selected' : ''}>${esc(E.groupLabel(st, gg))}</option>`).join('')}</select></label>` : `<div class="banner amber" style="padding:8px 10px">${ic('alert', 16)}<span>مفيش مجموعة للمادة دي. <a href="#/groups">أضف مجموعة</a></span></div>`}
-            ${groups.length ? `<label class="row small muted" style="gap:10px">أول حصة<select class="input select sm grow" data-role="start">${firstSessionOptions(gid, e ? e.startDate : null)}</select></label>
-              <span class="small muted">${e ? 'دورة الـ٤ حصص بتتحسب من أول حصة. لإلغاء المادة استخدم "سحب من مادة" من ملف الطالب' : 'اختار أول حصة الطالب حضرها أو هيحضرها — الـ٤ حصص بتتحسب منها'}</span>` : ''}
+            ${groups.length && e ? `<div class="row between small muted" style="gap:10px"><span>تاريخ الالتحاق: <b style="color:var(--ink)">${E.fmtDate(e.startDate)}</b></span><button type="button" class="link" data-act="editStart" data-s="${s.id}">تعديل</button></div>` : ''}
+            ${groups.length && !e ? `<label class="row small muted" style="gap:10px">أول حصة<select class="input select sm grow" data-role="start">${firstSessionOptions(gid, null)}</select></label>
+              <span class="small muted">اختار أول حصة الطالب حضرها أو هيحضرها — الـ٤ حصص بتتحسب منها</span>` : ''}
           </div></div>`;
       }).join('')}</fieldset>`).join('')}
     <div class="grid2"><label class="field">موبايل ولي الأمر<input class="input num" type="tel" inputmode="tel" id="sf-phone" value="${esc(s ? s.phone || '' : '')}" placeholder="اختياري" dir="ltr" style="text-align:right"></label>
@@ -357,23 +463,27 @@ ACT.sfSave = () => {
     let sid = id;
     commit(st => {
       let s = st.students.find(x => x.id === id);
-      if (!s) { s = { id: E.uid(st), name, grade, phone: '', notes: '', created: t, status: 'active', enrollments: [] }; st.students.push(s); sid = s.id; }
-      s.name = name; s.phone = $('#sf-phone').value.trim(); s.notes = $('#sf-notes').value.trim();
+      const isNew = !s;
+      if (!s) { s = { id: E.uid(st), name, grade, phone: '', notes: '', created: t, status: 'active', enrollments: [] }; st.students.push(s); sid = s.id; logEvent(st, s.id, 'new', 'اتسجل في التطبيق'); }
+      const phone = $('#sf-phone').value.trim();
+      if (!isNew && s.name !== name) logEvent(st, s.id, 'edit', 'الاسم اتغير من «' + s.name + '» لـ «' + name + '»');
+      if (!isNew && (s.phone || '') !== phone) logEvent(st, s.id, 'edit', 'رقم ولي الأمر اتغير' + (s.phone ? ' من ' + s.phone : '') + ' لـ ' + (phone || 'فاضي'));
+      s.name = name; s.phone = phone; s.notes = $('#sf-notes').value.trim();
       if (!s.enrollments.length) s.grade = grade;
       for (const c of cards) {
         const gid = $('[data-role=group]', c).value;
         const ex = s.enrollments.find(e => e.subjectId === c.dataset.sub && !e.endDate);
         if (ex) {
-          const ns = ($('[data-role=start]', c) || {}).value;
-          if (ns && ns !== ex.startDate) { ex.startDate = ns; ex.groupHist[0].from = ns; ex.groupHist = ex.groupHist.filter((h, i) => i === 0 || h.from > ns); }
+          // تغيير المجموعة من هنا = نقل من النهارده (الحضور وعدد الحصص بيفضلوا زي ما هما)
           if (E.currentGroupId(ex) !== gid) {
-            const from = t < ex.startDate ? ex.startDate : t;
-            ex.groupHist = ex.groupHist.filter(h => h.from < from);
-            if (!ex.groupHist.length) ex.groupHist.push({ from: ex.startDate, groupId: gid }); else ex.groupHist.push({ from, groupId: gid });
+            const fg = E.groupById(st, E.currentGroupId(ex)), from = t < ex.startDate ? ex.startDate : t;
+            E.transferEnrollment(st, s.id, ex.id, gid, from);
+            logEvent(st, s.id, 'move', 'اتنقل في ' + E.SUBJ[ex.subjectId].name + ' من ' + (fg ? E.groupLabel(st, fg) : '—') + ' لـ ' + E.groupLabel(st, E.groupById(st, gid)) + ' من ' + E.fmtShort(from));
           }
         } else {
           const start = ($('[data-role=start]', c) || {}).value || E.today();
           s.enrollments.push({ id: E.uid(st), subjectId: c.dataset.sub, groupHist: [{ from: start, groupId: gid }], startDate: start, endDate: null, registered: t });
+          logEvent(st, s.id, 'enroll', 'اشترك في ' + E.SUBJ[c.dataset.sub].name + ' (' + E.groupLabel(st, E.groupById(st, gid)) + ') من ' + E.fmtShort(start));
         }
       }
       if (s.enrollments.some(e => !e.endDate)) s.status = 'active';

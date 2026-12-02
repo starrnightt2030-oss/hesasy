@@ -162,20 +162,67 @@
   function setNow(d, t) { NOW = d && t ? { d, t } : null; }
   const notYet = (o, upTo) => NOW && upTo === NOW.d && o.date === NOW.d && o.time > NOW.t;
 
-  /* all=true: كل حصص اليوم حتى اللي لسه مجاش معادها (لمعرفة رقم حصة معينة) */
-  function enrollmentSessions(st, e, upTo, all) {
-    const end = e.endDate && e.endDate < upTo ? e.endDate : upTo;
-    if (e.startDate > end) return [];
+  /* أسبوع الحصة (من السبت للجمعة) */
+  const weekOf = d => { const x = parse(d); return addDays(d, -((x.getDay() + 1) % 7)); };
+  /* صاحب الاشتراك (الطالب) — بكاش بسيط */
+  let OWN = { arr: null, len: -1, map: new Map() };
+  function ownerOf(st, e) {
+    const build = () => { OWN = { arr: st.students, len: st.students.length, map: new Map() }; st.students.forEach(s => s.enrollments.forEach(x => OWN.map.set(x.id, s))); };
+    if (OWN.arr !== st.students || OWN.len !== st.students.length) build();
+    let s = OWN.map.get(e.id);
+    if (!s || !s.enrollments.includes(e)) { build(); s = OWN.map.get(e.id); }
+    return s || null;
+  }
+  /* ---------- النقل في نص الأسبوع ----------
+   * لو الطالب اتنقل وكان ليه حصة في المجموعة القديمة وحصة في الجديدة في نفس الأسبوع (السبت→الجمعة)،
+   * الاتنين بيتحسبوا حصة واحدة بس للأسبوع ده (ومفيش غياب عليه في التانية).
+   * الحصة اللي بتتحسب: اللي حضرها (لو حضر واحدة منهم)، وإلا اللي متسجل فيها حاجة، وإلا القديمة.
+   * بيرجع Map: مفتاح الحصة اللي مش هتتحسب → الحصة اللي اتحسبت بدالها. */
+  function coveredMap(st, e, segs) {
+    const out = new Map();
+    if (!segs) segs = enrollmentSegments(st, e);
+    if (segs.length < 2) return out;
+    const s = ownerOf(st, e), sid = s ? s.id : null;
+    for (let i = 1; i < segs.length; i++) {
+      if (segs[i].groupId === segs[i - 1].groupId) continue;
+      const A = segs[i - 1].list, B = segs[i].list;
+      if (!A.length || !B.length) continue;
+      const a = A[A.length - 1], b = B[0];
+      if (weekOf(a.date) !== weekOf(b.date)) continue;
+      const va = sid && (st.attendance[a.key] || {})[sid], vb = sid && (st.attendance[b.key] || {})[sid];
+      const keepB = (vb === 'p' && va !== 'p') || (!va && vb);
+      if (keepB) out.set(a.key, b); else out.set(b.key, a);
+    }
+    return out;
+  }
+  function enrollmentSegments(st, e, end) {
+    end = end || (e.endDate || '9999-12-31');
+    if (e.endDate && e.endDate < end) end = e.endDate;
     const hist = (e.groupHist || []).slice().sort((a, b) => a.from.localeCompare(b.from));
-    let out = [];
+    const segs = [];
     hist.forEach((h, i) => {
       const from = i === 0 ? e.startDate : (h.from > e.startDate ? h.from : e.startDate);
       const to = i < hist.length - 1 ? addDays(hist[i + 1].from, -1) : end;
       const realTo = to < end ? to : end;
-      if (from <= realTo) out = out.concat(occurrences(st, h.groupId, from, realTo));
+      const list = from <= realTo && realTo !== '9999-12-31' ? occurrences(st, h.groupId, from, realTo).filter(o => o.status === 'normal')
+        : from <= realTo ? occurrences(st, h.groupId, from, addDays(today(), 120)).filter(o => o.status === 'normal') : [];
+      segs.push({ groupId: h.groupId, from, to: realTo, list });
     });
-    return out.filter(o => o.status === 'normal' && (all || !notYet(o, upTo)));
+    return segs;
   }
+  /* all=true: كل حصص اليوم حتى اللي لسه مجاش معادها (لمعرفة رقم حصة معينة) */
+  function enrollmentSessions(st, e, upTo, all) {
+    const end = e.endDate && e.endDate < upTo ? e.endDate : upTo;
+    if (e.startDate > end) return [];
+    // نحسب التداخل على أسبوع النقل كامل (حتى لو الحصة التانية لسه جاية) علشان العدد ميتغيرش بعدين
+    const segs = enrollmentSegments(st, e, addDays(end, 7) < (e.endDate || '9999-12-31') ? addDays(end, 7) : (e.endDate || addDays(end, 7)));
+    const cov = coveredMap(st, e, segs);
+    let out = [];
+    segs.forEach(sg => { out = out.concat(sg.list.filter(o => o.date <= end)); });
+    return out.filter(o => !cov.has(o.key) && (all || !notYet(o, upTo)));
+  }
+  /* الحصة دي اتحسبت للطالب في مجموعة تانية نفس الأسبوع؟ (للعرض في شاشة الحصة وملخص المجموعة) */
+  function coveredBy(st, e, key) { const m = coveredMap(st, e); return m.get(key) || null; }
 
   /* ---------- الأسعار والعروض ---------- */
   /* تاريخ تسجيل الاشتراك في المادة (مش تاريخ أول حصة) */
@@ -591,7 +638,8 @@
       const items = cyc.sessions.map(o => {
         const e = enrollmentInGroup(s, gid, o.date);
         const v = (st.attendance[o.key] || {})[s.id];
-        const mark = !e ? 'out' : !done(o) ? 'future' : v === 'p' ? 'p' : v === 'a' ? 'a' : 'none';
+        const cov = e && (e.groupHist || []).length > 1 && coveredBy(st, e, o.key);
+        const mark = !e ? 'out' : cov ? 'cov' : !done(o) ? 'future' : v === 'p' ? 'p' : v === 'a' ? 'a' : 'none';
         return { key: o.key, date: o.date, time: o.time, type: o.type, mark };
       });
       const e = cyc.sessions.map(o => enrollmentInGroup(s, gid, o.date)).filter(Boolean).pop() || e0;
@@ -638,9 +686,10 @@
     ses.forEach(o => studentsInSession(st, o).forEach(x => { if (!members.has(x.student.id)) members.set(x.student.id, x.student); }));
     const rows = [...members.values()].map(s => {
       const items = ses.map(o => {
-        const inG = !!enrollmentInGroup(s, gid, o.date);
+        const eG = enrollmentInGroup(s, gid, o.date), inG = !!eG;
         const v = (st.attendance[o.key] || {})[s.id];
-        const mark = !inG ? 'out' : !done(o) ? 'future' : v === 'p' ? 'p' : v === 'a' ? 'a' : 'none';
+        const cov = inG && (eG.groupHist || []).length > 1 && coveredBy(st, eG, o.key);
+        const mark = !inG ? 'out' : cov ? 'cov' : !done(o) ? 'future' : v === 'p' ? 'p' : v === 'a' ? 'a' : 'none';
         return { key: o.key, date: o.date, time: o.time, type: o.type, mark };
       });
       const byMonth = months.map(m => {
@@ -677,12 +726,8 @@
     const before = enrollmentSessions(st, e, addDays(start, -1));
     return { start, oldGid, lost, counted: before.length, pos: before.length ? ((before.length - 1) % 4) + 1 : 0, cycle: Math.max(1, Math.ceil(before.length / 4)) };
   }
-  function transferEnrollment(st, studentId, enrollmentId, toGid, from) {
-    const s = st.students.find(x => x.id === studentId);
-    const e = s && s.enrollments.find(x => x.id === enrollmentId);
-    const g = groupById(st, toGid);
-    if (!e || !g) throw new Error('بيانات النقل ناقصة');
-    if (g.subjectId !== e.subjectId) throw new Error('لازم المجموعة الجديدة تكون لنفس المادة');
+  /* تطبيق النقل على اشتراك (بيعدّل groupHist بس — الحضور والغياب متخزنين بالحصة ومبيتمسحوش) */
+  function applyTransfer(e, toGid, from) {
     const start = from < e.startDate ? e.startDate : from;
     const hist = (e.groupHist || []).slice().sort((x, y) => x.from.localeCompare(y.from)).filter(h => h.from < start);
     if (!hist.length || start <= e.startDate) e.groupHist = [{ from: e.startDate, groupId: toGid }];
@@ -691,6 +736,130 @@
       e.groupHist = hist;
     }
     return e;
+  }
+  function transferEnrollment(st, studentId, enrollmentId, toGid, from) {
+    const s = st.students.find(x => x.id === studentId);
+    const e = s && s.enrollments.find(x => x.id === enrollmentId);
+    const g = groupById(st, toGid);
+    if (!e || !g) throw new Error('بيانات النقل ناقصة');
+    if (g.subjectId !== e.subjectId) throw new Error('لازم المجموعة الجديدة تكون لنفس المادة');
+    return applyTransfer(e, toGid, from);
+  }
+  /* لو الطالب حضر في المجموعة القديمة نفس أسبوع أول حصة في الجديدة → الأسبوع بيتحسب حصة واحدة */
+  function transferWeekMerge(st, s, e, toGid, from) {
+    const tmp = JSON.parse(JSON.stringify(e));
+    applyTransfer(tmp, toGid, from);
+    const tmpSt = Object.assign({}, st, { students: st.students.map(x => x.id === s.id ? Object.assign({}, x, { enrollments: x.enrollments.map(y => y.id === e.id ? tmp : y) }) : x) });
+    const m = coveredMap(tmpSt, tmp);
+    const out = [];
+    m.forEach((kept, key) => { const dropped = sessionByKey(st, key); if (dropped) out.push({ kept, dropped, keptMark: (st.attendance[kept.key] || {})[s.id] || null }); });
+    return out;
+  }
+
+  /* ---------- تعديل تاريخ الالتحاق (أول حصة) ----------
+   * لو التاريخ اتسجل غلط، الحصص اللي قبله مش هتتحسب (والحضور المتسجل فيها بيفضل محفوظ، مش بيتمسح)،
+   * ولو اتغير لتاريخ أقدم الحصص اللي قبل كده بتتحسب عليه. المجموعة اللي كان فيها في التاريخ الجديد بتفضل زي ما هي. */
+  function applyStartDate(e, ns) {
+    const hist = (e.groupHist || []).slice().sort((a, b) => a.from.localeCompare(b.from));
+    if (!hist.length) return e;
+    if (ns <= e.startDate) { hist[0] = Object.assign({}, hist[0], { from: ns }); e.groupHist = hist; }
+    else {
+      const g0 = groupOfEnrollment(e, ns);
+      e.groupHist = [{ from: ns, groupId: g0 }].concat(hist.filter(h => h.from > ns));
+    }
+    e.startDate = ns;
+    // تاريخ التسجيل (registered) مبيتغيرش: بيحدد عروض الصف الأول/التاني، وأول شهر بيبدأ من الأقدم فيهم
+    return e;
+  }
+  function startDatePreview(st, s, changes, asOf) {
+    asOf = asOf || today();
+    const clone = JSON.parse(JSON.stringify(s));
+    const rows = [];
+    for (const { enrollmentId, date } of changes) {
+      const e0 = s.enrollments.find(x => x.id === enrollmentId), e1 = clone.enrollments.find(x => x.id === enrollmentId);
+      if (!e0 || !e1 || !date || date === e0.startDate) continue;
+      if (e0.endDate && date > e0.endDate) { rows.push({ e: e0, error: 'التاريخ بعد ما الطالب انسحب من المادة' }); continue; }
+      applyStartDate(e1, date);
+      rows.push({ e: e0, e1, from: e0.startDate, to: date });
+    }
+    const st2 = Object.assign({}, st, { students: st.students.map(x => x.id === s.id ? clone : x) });
+    rows.forEach(r => {
+      if (r.error) return;
+      const A = enrollmentSessions(st, r.e, asOf), B = enrollmentSessions(st2, r.e1, asOf);
+      const bKeys = new Set(B.map(o => o.key)), aKeys = new Set(A.map(o => o.key));
+      const att = o => (st.attendance[o.key] || {})[s.id];
+      r.before = A.length; r.after = B.length;
+      r.removed = A.filter(o => !bKeys.has(o.key));
+      r.removedMarked = r.removed.filter(att);
+      r.added = B.filter(o => !aKeys.has(o.key));
+      r.cycBefore = A.length ? Math.ceil(A.length / 4) : 0; r.cycAfter = B.length ? Math.ceil(B.length / 4) : 0;
+      const pa = A.length ? ((A.length - 1) % 4) + 1 : 0, pb = B.length ? ((B.length - 1) % 4) + 1 : 0;
+      r.posBefore = pa; r.posAfter = pb;
+    });
+    const L0 = studentLedger(st, s, asOf), L1 = studentLedger(st2, clone, asOf);
+    return { rows, clone, before: { total: L0.total, due: L0.due, credit: L0.credit }, after: { total: L1.total, due: L1.due, credit: L1.credit } };
+  }
+  function changeStartDates(st, sid, changes) {
+    const s = st.students.find(x => x.id === sid);
+    if (!s) throw new Error('الطالب مش موجود');
+    for (const { enrollmentId, date } of changes) {
+      const e = s.enrollments.find(x => x.id === enrollmentId);
+      if (!e || !date || date === e.startDate) continue;
+      if (e.endDate && date > e.endDate) throw new Error('التاريخ بعد الانسحاب');
+      applyStartDate(e, date);
+    }
+    return s;
+  }
+
+  /* ---------- فحص الحساب والبيانات ----------
+   * بيدوّر على أي حاجة ممكن تبوّظ الحساب: مجموعة اتمسحت، تاريخ التحاق غريب، دفعة غلط، حضور متسجل لطالب مش في الحصة… */
+  function auditData(st, asOf) {
+    asOf = asOf || today();
+    const out = [];
+    const add = (level, title, detail, studentId) => out.push({ level, title, detail, studentId: studentId || null });
+    const term = termOf(st, asOf);
+    for (const s of st.students) {
+      for (const e of s.enrollments) {
+        const sub = SUBJ[e.subjectId], name = sub ? sub.name : e.subjectId;
+        (e.groupHist || []).forEach(h => { if (!groupById(st, h.groupId)) add('err', s.name + ': مجموعة ممسوحة', name + ' — الطالب كان في مجموعة مش موجودة، حصصه في الفترة دي مش بتتحسب. انقله لمجموعة موجودة.', s.id); });
+        if (!e.groupHist || !e.groupHist.length) add('err', s.name + ': مادة من غير مجموعة', name, s.id);
+        if (e.endDate && e.endDate < e.startDate) add('err', s.name + ': تاريخ انسحاب قبل الالتحاق', name, s.id);
+        if (!e.endDate && e.startDate > addDays(asOf, 45)) add('warn', s.name + ': تاريخ التحاق بعيد', name + ' — يبدأ ' + e.startDate + '، اتأكد إنه مش غلط', s.id);
+        if (term && e.startDate < term.start && !e.endDate) add('warn', s.name + ': تاريخ التحاق قبل بداية الترم', name + ' — ' + e.startDate + ' (الترم بيبدأ ' + term.start + ')', s.id);
+        if (!e.endDate && e.startDate <= asOf) {
+          const g = groupById(st, groupOfEnrollment(e, e.startDate));
+          if (g && !occurrences(st, g.id, e.startDate, e.startDate).length) {
+            const first = enrollmentSessions(st, e, addDays(e.startDate, 14), true)[0];
+            if (first && diffDays(e.startDate, first.date) > 6) add('warn', s.name + ': تاريخ الالتحاق مش يوم حصة', name + ' — أول حصة اتحسبت ' + first.date, s.id);
+          }
+        }
+      }
+      const pays = st.payments.filter(p => p.studentId === s.id);
+      pays.forEach(p => { if (!(+p.amount > 0)) add('err', s.name + ': دفعة بمبلغ غلط', (p.amount || 0) + ' ج بتاريخ ' + p.date, s.id); });
+      pays.forEach(p => { if (p.date > asOf) add('warn', s.name + ': دفعة بتاريخ جاي', p.amount + ' ج بتاريخ ' + p.date, s.id); });
+      const dupDay = new Map();
+      pays.forEach(p => { const k = p.date + '|' + p.amount; dupDay.set(k, (dupDay.get(k) || 0) + 1); });
+      dupDay.forEach((n, k) => { if (n > 1) add('warn', s.name + ': دفعة متكررة', n + ' دفعات بنفس المبلغ في نفس اليوم (' + k.replace('|', ' · ') + ' ج) — اتأكد إنها مش متسجلة مرتين', s.id); });
+    }
+    // مجموعة فاضية على مادة ومفيش مجموعة تانية لمادة أختها → ممكن تكون اتعملت على المادة الغلط
+    st.groups.forEach(g => {
+      const used = st.students.some(s => s.enrollments.some(e => (e.groupHist || []).some(h => h.groupId === g.id)));
+      if (!used && SUBJ[g.subjectId]) add('info', 'مجموعة فاضية: ' + SUBJ[g.subjectId].name + ' · ' + groupLabel(st, g), 'مفيهاش طلاب. لو المفروض تكون لمادة تانية، غيّر مادتها من تعديل المجموعة (علشان تظهر في النقل).');
+    });
+    const ids = new Set(st.students.map(s => s.id));
+    const orphanPays = st.payments.filter(p => !ids.has(p.studentId));
+    if (orphanPays.length) add('warn', orphanPays.length + ' دفعة لطلاب ممسوحين', 'مش داخلة في أي حساب');
+    // حضور متسجل لطالب في حصة هو مش فيها (بعد نقل أو تعديل تاريخ) — محفوظ بس مش محسوب
+    let stray = 0; const strayBy = new Map();
+    for (const key of Object.keys(st.attendance)) {
+      const marks = st.attendance[key] || {}; const sids = Object.keys(marks); if (!sids.length) continue;
+      const o = sessionByKey(st, key); if (!o || o.status !== 'normal') continue;
+      const inS = new Set(studentsInSession(st, o).map(x => x.student.id));
+      sids.forEach(id => { if (!inS.has(id) && ids.has(id)) { stray++; strayBy.set(id, (strayBy.get(id) || 0) + 1); } });
+    }
+    strayBy.forEach((n, id) => { const s = st.students.find(x => x.id === id); add('info', s.name + ': ' + n + ' تسجيل حضور مش محسوب', 'متسجل في حصص الطالب مكانش فيها (قبل التحاقه أو في مجموعة اتنقل منها). محفوظ ومش داخل في الحساب.', id); });
+    const order = { err: 0, warn: 1, info: 2 };
+    return out.sort((a, b) => order[a.level] - order[b.level]);
   }
 
   /* ---------- الغياب الناقص ----------
@@ -730,9 +899,12 @@
     const oldDue = ch.slice(0, -1).reduce((t, c) => t + c.due, 0);
     const curDue = last ? last.due : 0, curPaid = last ? last.paid : 0, curAmount = last ? last.amount : 0;
     const pay = !last ? 'none' : curDue <= 0 ? 'paid' : curPaid > 0 ? 'partial' : 'unpaid';
+    // عدد الشهور اللي عليه فيها فلوس (لتلوين الصف: ٠ أخضر · ١ أصفر · أكتر أحمر)
+    const owedMonths = ch.filter(c => c.due > 0).length;
+    const tone = !last ? '' : owedMonths === 0 ? 'paid' : owedMonths === 1 ? 'one' : 'many';
     return { n, cycle, pos, left, stage, cur, coming, next: upcoming[0] ? upcoming[0].date : null,
       nextMonthAt: stage === 'done' ? (upcoming[0] ? upcoming[0].date : null) : (upcoming[left] ? upcoming[left].date : null),
-      price: last ? last.price : null, curAmount, curPaid, curDue, oldDue, due: curDue + oldDue, pay, monthFrom: cur[0] ? cur[0].date : null };
+      price: last ? last.price : null, curAmount, curPaid, curDue, oldDue, due: curDue + oldDue, pay, owedMonths, tone, monthFrom: cur[0] ? cur[0].date : null };
   }
 
   /* ---------- بداية ونهاية الشهور (كل ٤ حصص) ----------
@@ -808,10 +980,10 @@
     SUBJECTS, SUBJ, GRADES, WEEK, DAY_NAMES, MONTHS, METHODS, payMethod, payLabel,
     iso, parse, addDays, dow, today, monthKey, monthStart, monthEnd, addMonths, monthName, monthLabel, weekStart, fmtDate, fmtShort, fmtTime,
     defaultState, uid, setNow, regDate, firstChargeDate, isActiveDay, termOf, groupById, groupScheduleAt, currentSchedule, groupLabel, occurrences, sessionByKey,
-    groupOfEnrollment, currentGroupId, isEnrollmentActive, enrollmentSessions, priceFor, monthlyTotal, enrollmentCharges, studentLedger, billLabel, billShort,
+    groupOfEnrollment, currentGroupId, isEnrollmentActive, enrollmentSessions, coveredBy, coveredMap, weekOf, priceFor, monthlyTotal, enrollmentCharges, studentLedger, billLabel, billShort,
     cyclePosition, computeAll, periodSummary, groupDues, studentsInSession, sessionsOnDay, projectStudents, icsFor,
     missingAttendance, cycleEvents, monthStatus, PROJ_DEFAULT, projRules, diffDays, absenceDeduction, projectCycles, projectRoster, questionResult, questionTiers, studentQuestions, projectReport, projectPlan, dueAlerts,
-    groupAttendance, groupAnchor, groupCycles, enrollmentInGroup, groupCycleSummary, transferPreview, transferEnrollment
+    groupAttendance, groupAnchor, groupCycles, enrollmentInGroup, groupCycleSummary, transferPreview, transferEnrollment, transferWeekMerge, startDatePreview, changeStartDates, auditData
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = E; else root.Engine = E;
 })(typeof window !== 'undefined' ? window : globalThis);

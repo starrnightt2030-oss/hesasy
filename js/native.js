@@ -180,7 +180,7 @@
           E.sessionsOnDay(st, d).filter(o => o.status === 'normal').forEach(o => {
             const studs = E.studentsInSession(st, o); if (!studs.length) return;
             const a = st.attendance[o.key] || {};
-            const left = studs.filter(x => !a[x.student.id]).length; if (!left) return;
+            const left = studs.filter(x => !a[x.student.id] && !((x.enrollment.groupHist || []).length > 1 && E.coveredBy(st, x.enrollment, o.key))).length; if (!left) return;
             const [y, m, dd] = d.split('-').map(Number), [h, mi] = o.time.split(':').map(Number);
             const at = new Date(y, m - 1, dd, h, mi + 90);
             if (at.getTime() <= now + 30000) return;

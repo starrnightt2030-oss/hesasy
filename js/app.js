@@ -9,7 +9,7 @@ function migrate(s) {
   ['prices', 'reminders', 'privacy', 'backup'].forEach(k => { out.settings[k] = Object.assign({}, d.settings[k], (s.settings || {})[k] || {}); });
   if (!Array.isArray(out.settings.terms) || !out.settings.terms.length) out.settings.terms = d.settings.terms;
   if (!Array.isArray(out.settings.holidays)) out.settings.holidays = [];
-  ['groups', 'students', 'makeups', 'payments', 'projectItems', 'questions', 'attLog'].forEach(k => { if (!Array.isArray(out[k])) out[k] = []; });
+  ['groups', 'students', 'makeups', 'payments', 'projectItems', 'questions', 'attLog', 'history'].forEach(k => { if (!Array.isArray(out[k])) out[k] = []; });
   ['overrides', 'attendance', 'projectPays', 'qgrades'].forEach(k => { if (!out[k] || typeof out[k] !== 'object') out[k] = {}; });
   out.students.forEach(st => { st.enrollments = st.enrollments || []; st.enrollments.forEach(e => { if (!e.groupHist) e.groupHist = [{ from: e.startDate, groupId: e.groupId }]; }); });
   out.groups.forEach(g => { if (!g.schedule) g.schedule = [{ from: '2000-01-01', day: g.day, time: g.time }]; });

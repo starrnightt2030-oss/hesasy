@@ -623,3 +623,39 @@ h1, h2, h3, .brand-name, .money-big, .num { letter-spacing: -.2px; }
 .lock { background: var(--hero); }
 .lift { position: relative; z-index: 1; }
 .mc-pct { direction: ltr; }
+
+/* ---------- v2.5: لون صف الطالب حسب الفلوس ---------- */
+.pay-mark { width: 12px; height: 12px; border-radius: 4px; display: inline-block; flex-shrink: 0; vertical-align: -1px; }
+.pay-mark.ok { background: #16A34A; } .pay-mark.one { background: #EAB308; } .pay-mark.many { background: #DC2626; }
+.tone-legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted-2); padding: 0 4px; }
+.tone-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.card.tight .tone-ok, .card.tight .tone-one, .card.tight .tone-many { margin-inline: -10px; padding-inline: 10px; border-radius: 12px; }
+.card.tight .mrow.tint.tone-ok, .card.tight .mrow.tint.tone-one, .card.tight .mrow.tint.tone-many { margin-inline-start: -10px; padding-inline-start: 8px; }
+.tone-ok { background: #EEFAF2; } .tone-one { background: #FFF9DB; } .tone-many { background: #FDECEC; }
+.card.tight .tone-ok + .tone-ok, .card.tight .tone-one + .tone-one, .card.tight .tone-many + .tone-many { margin-top: 2px; }
+.ad.c { background: var(--blue-soft); color: var(--blue-text); }
+.rpt tr.rt-ok td, .rpt .rt-ok { background: #EAF7EF; } .rpt tr.rt-one td, .rpt .rt-one { background: #FFF6CC; } .rpt tr.rt-many td, .rpt .rt-many { background: #FBE3E3; }
+
+/* ---------- v2.6: تاريخ الالتحاق، شبكة الحضور، سجل التعديلات ---------- */
+.join-chip { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: #DCE6F5; padding: 4px 10px; border-radius: 10px; background: rgba(255,255,255,.08); border: 1px dashed rgba(255,255,255,.28); align-self: flex-start; }
+.join-chip[disabled] { cursor: default; border-style: solid; }
+.mgrid-card { display: flex; flex-direction: column; gap: 10px; }
+.mgrid-sub { display: flex; flex-direction: column; gap: 8px; }
+.mgrid-sub + .mgrid-sub { border-top: 1px solid var(--line-2); padding-top: 10px; }
+.mgrid-row { display: flex; align-items: center; gap: 8px; }
+.mgrid-n { width: 34px; flex-shrink: 0; display: flex; justify-content: center; }
+.mgrid { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.mbox { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 52px; border-radius: 14px; font-size: 11px; font-weight: 600; text-align: center; }
+.mbox b { font-size: 17px; line-height: 1.1; }
+.mbox.p { background: var(--green-soft); color: var(--green-text); }
+.mbox.a { background: var(--red-soft); color: var(--red); }
+.mbox.miss { background: #FFF4D6; color: #8A5A00; border: 1.5px dashed #F0C35A; }
+.mbox.fut { background: #fff; color: var(--muted); border: 1.5px dashed var(--line); }
+.mbox.empty { background: transparent; border: 1.5px dashed var(--line-2); cursor: default; min-height: 52px; }
+.mbox-l { display: inline-block; width: 12px; height: 12px; border-radius: 4px; vertical-align: -1px; }
+.mbox-l.p { background: var(--green-soft); border: 1px solid #9BD6B2; } .mbox-l.a { background: var(--red-soft); border: 1px solid #F0A9A3; }
+.mbox-l.miss { background: #FFF4D6; border: 1px dashed #F0C35A; } .mbox-l.fut { background: #fff; border: 1px dashed var(--line); }
+.log-day { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 700; color: var(--muted); padding: 4px 4px 0; }
+.log-ic { width: 32px; height: 32px; border-radius: 10px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; background: var(--ground); color: var(--muted); }
+.log-ic.green { background: var(--green-soft); color: var(--green); } .log-ic.red { background: var(--red-soft); color: var(--red); }
+.log-ic.blue { background: var(--blue-soft); color: var(--blue); } .log-ic.violet { background: var(--violet-soft); color: var(--violet); } .log-ic.amber { background: var(--accent-soft); color: var(--accent-text); }

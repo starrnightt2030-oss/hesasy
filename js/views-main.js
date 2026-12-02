@@ -263,6 +263,8 @@ Views.session = key => {
   const link = off ? {} : linkedSessions(o, list);
   // رقم حصة كل طالب في شهره، وأكتر رقم متكرر بين زمايله (علشان اللي ورا أو قدام يبان)
   const posMap = new Map(list.map(({ student: s, enrollment: e }) => [s.id, E.cyclePosition(st, e, o.date, true)]));
+  // الطلاب اللي اتنقلوا والأسبوع ده اتحسبلهم في المجموعة القديمة (أو العكس)
+  const covMap = new Map(list.filter(x => (x.enrollment.groupHist || []).length > 1).map(x => [x.student.id, E.coveredBy(st, x.enrollment, key)]).filter(x => x[1]));
   const modeN = (() => { const c = new Map(); posMap.forEach(p => c.set(p.n, (c.get(p.n) || 0) + 1)); let best = 0, bn = 0; c.forEach((v, k) => { if (v > best || (v === best && k > bn)) { best = v; bn = k; } }); return bn; })();
   return `
   <header class="hero-head flat">
@@ -288,7 +290,7 @@ Views.session = key => {
     ${o.type === 'makeup' ? `<div class="banner blue">${ic('info', 18)}<span>حصة تعويضية عن حصة ${E.fmtDate(o.originDate)}</span></div>` : ''}
     ${(() => { const c = E.groupCycles(st, g.id, E.today(), nowHM()).find(x => x.complete && x.sessions[x.sessions.length - 1].key === key); return c ? `<a class="banner green tap" href="#/group/${g.id}" data-act="openGroupCycle" data-g="${g.id}" data-n="${c.n}" style="text-decoration:none">${ic('check', 18)}<span><b>دي آخر حصة في الشهر ${c.n} للمجموعة.</b> افتح ملخص الشهر بالحضور والغياب لكل طالب ←</span></a>` : ''; })()}
     ${future ? `<div class="banner amber">${ic('clock', 18)}<span>الحصة دي لسه مجاتش — تقدر تأجلها أو تلغيها من دلوقتي.</span></div>` : ''}
-    ${o.date < E.today() ? `<div class="banner ${list.some(x => !att[x.student.id]) ? 'red' : 'blue'}">${ic(list.some(x => !att[x.student.id]) ? 'alert' : 'lock', 18)}<span>حصة يوم فات${list.some(x => !att[x.student.id]) ? ` — <b>${list.filter(x => !att[x.student.id]).length} طالب متسجلش غيابهم</b>` : ''}. أي تعديل في غياب متسجل هيطلب تأكيد ويتسجل في سجل التعديلات.</span></div>` : ''}
+    ${o.date < E.today() ? `<div class="banner ${list.some(x => (!att[x.student.id] && !covMap.has(x.student.id))) ? 'red' : 'blue'}">${ic(list.some(x => (!att[x.student.id] && !covMap.has(x.student.id))) ? 'alert' : 'lock', 18)}<span>حصة يوم فات${list.some(x => (!att[x.student.id] && !covMap.has(x.student.id))) ? ` — <b>${list.filter(x => (!att[x.student.id] && !covMap.has(x.student.id))).length} طالب متسجلش غيابهم</b>` : ''}. أي تعديل في غياب متسجل هيطلب تأكيد ويتسجل في سجل التعديلات.</span></div>` : ''}
     ${link.next ? `<button class="link-card tap" data-act="copyAtt" data-from="${esc(key)}" data-to="${esc(link.next.o.key)}" ${Object.keys(att).length ? '' : 'disabled'}>
       <span class="lc-ic">${ic('layers', 20)}</span><span class="grow stack" style="gap:2px"><span class="b">طبّق الغياب ده على ${esc(E.SUBJ[E.groupById(st, link.next.o.groupId).subjectId].name)}</span>
       <span class="small">الساعة ${E.fmtTime(link.next.o.time)} · ${link.next.common} طالب نفس الطلاب${link.next.recorded ? ` · متسجل فيها ${link.next.recorded}` : ''}${Object.keys(att).length ? '' : ' · سجّل الأول هنا'}</span></span>${ic('chev', 18)}</button>` : ''}
@@ -304,9 +306,11 @@ Views.session = key => {
       const pos = posMap.get(s.id);
       const L = App.C.ledgers.get(s.id);
       const lag = modeN && list.length > 2 ? pos.n - modeN : 0;
+      const cv = covMap.get(s.id), cvG = cv && E.groupById(st, cv.groupId), cvM = cv && (st.attendance[cv.key] || {})[s.id];
       return `<li class="att-row cy${(Math.max(1, pos.cycle) - 1) % 4} ${v === 'a' ? 'abs' : ''}">
         <a href="#/student/${s.id}" class="avatar ${v === 'a' ? 'red' : ''}" style="text-decoration:none" aria-label="ملف ${esc(s.name)}">${esc(initial(s.name))}</a>
         <div class="grow stack" style="gap:3px"><span class="b ellipsis">${esc(s.name)}</span>
+          ${cv ? `<span class="small" style="color:var(--blue-text);font-weight:700">${ic('layers', 13)} الأسبوع ده اتحسبله في حصة ${E.DAY_NAMES[E.parse(cv.date).getDay()]} ${E.fmtShort(cv.date)}${cvG && cvG.id !== o.groupId ? ' (' + esc(E.groupLabel(st, cvG)) + ')' : ''}${cvM === 'p' ? ' — حضر' : cvM === 'a' ? ' — غاب' : ''} · الحصة دي مش هتتحسب عليه مرتين</span>` : ''}
           <span class="small muted"><span class="cy-tag">ش${pos.cycle}</span> حصة ${pos.pos || 1} من 4${pos.pos === 1 && pos.cycle > 1 ? ' · <b class="cy-new">شهر جديد</b>' : pos.pos === 4 ? ' · آخر حصة' : ''}${lag ? ` · <b style="color:${lag < 0 ? 'var(--red)' : 'var(--blue-text)'}">${lag < 0 ? 'ورا زمايله بـ' : 'قدام زمايله بـ'} ${Math.abs(lag) === 1 ? 'حصة' : Math.abs(lag) === 2 ? 'حصتين' : Math.abs(lag) + ' حصص'}</b>` : ''}${L && L.due > 0 ? ` · <b style="color:${L.late ? 'var(--red)' : 'var(--accent-text)'}">${L.partPaid ? 'باقي' : 'عليه'} ${money(L.due)}</b>` : ''}</span></div>
         <div class="toggle2" role="group" aria-label="حضور ${esc(s.name)}">
           <button class="p ${v === 'p' ? 'on' : ''}" aria-pressed="${v === 'p'}" data-act="att" data-k="${esc(key)}" data-s="${s.id}" data-v="p">حاضر</button>
