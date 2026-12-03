@@ -14,6 +14,18 @@
     { id: 'g3a', grade: 3, name: 'مشروع التخرج', short: 'المشروع' }
   ];
   const SUBJ = Object.fromEntries(SUBJECTS.map(s => [s.id, s]));
+  const BUILTIN = SUBJECTS.length;
+  /* مواد إضافية بيضيفها المدرس من الإعدادات (اسم + صف + سعر شهري خاص بيها).
+   * بتتضاف لنفس قايمة المواد علشان كل الشاشات تشوفها، ومش بتدخل في عروض الصف الأول/التاني. */
+  function setCustomSubjects(list) {
+    SUBJECTS.splice(BUILTIN);
+    Object.keys(SUBJ).forEach(k => { if (SUBJ[k].custom) delete SUBJ[k]; });
+    (list || []).forEach(c => {
+      if (!c || !c.id || !c.name || SUBJ[c.id] && !SUBJ[c.id].custom) return;
+      const sub = { id: c.id, grade: +c.grade || 1, name: c.name, short: c.short || c.name.split(' ')[0], price: Math.max(0, +c.price || 0), custom: true };
+      SUBJECTS.push(sub); SUBJ[c.id] = sub;
+    });
+  }
   const GRADES = { 1: 'الصف الأول', 2: 'الصف الثاني', 3: 'الصف الثالث' };
   // ترتيب الأسبوع المصري: السبت أولًا. القيم = getDay()
   const WEEK = [6, 0, 1, 2, 3, 4, 5];
@@ -60,6 +72,7 @@
         iconData: null,
         accent: '#E8962E',
         prices: { single: 250, g1Bundle: 400, g2Bundle: 700, project: 400 },
+        customSubjects: [],
         terms: [
           { id: 't1', name: 'الترم الأول', start: sy + '-09-01', end: (sy + 1) + '-01-31' },
           { id: 't2', name: 'الترم الثاني', start: (sy + 1) + '-02-01', end: (sy + 1) + '-06-15' }
@@ -237,7 +250,8 @@
     const P = st.settings.prices;
     const subj = SUBJ[e.subjectId];
     if (!subj) return { price: P.single, bundle: false };
-    if (subj.grade === 3) return { price: P.project, bundle: false };
+    if (subj.custom) return { price: subj.price, bundle: false };
+    if (subj.id === 'g3a') return { price: P.project, bundle: false };
     const r = regDate(student, e);
     const at = D < r ? r : D;
     const active = new Set(
@@ -253,12 +267,22 @@
   /* الشهر الحالي للطالب في الغرض المعروض (عرض الشاشة) */
   function monthlyTotal(st, grade, subjectIds) {
     const P = st.settings.prices;
-    const n = subjectIds.length;
-    if (!n) return { total: 0, base: 0, offer: null };
-    if (grade === 3) return { total: P.project * n, base: P.project * n, offer: null };
-    const base = n * P.single;
-    if (grade === 1 && n === 2) return { total: P.g1Bundle, base, offer: 'عرض المادتين', per: P.g1Bundle / 2 };
-    if (grade === 2 && n === 4) return { total: P.g2Bundle, base, offer: 'عرض الأربع مواد', per: P.g2Bundle / 4 };
+    // المواد الإضافية بسعرها، والباقي بالأسعار والعروض العادية
+    const extra = subjectIds.filter(id => SUBJ[id] && SUBJ[id].custom).reduce((a, id) => a + SUBJ[id].price, 0);
+    const ids = subjectIds.filter(id => !(SUBJ[id] && SUBJ[id].custom));
+    const n = ids.length;
+    if (!n) return { total: extra, base: extra, offer: null };
+    const proj = ids.filter(id => id === 'g3a').length, rest = ids.filter(id => id !== 'g3a');
+    const projT = proj * P.project;
+    const base = rest.length * P.single + projT + extra;
+    if (grade === 1 && ['g1a', 'g1b'].every(id => rest.includes(id))) {
+      const t = P.g1Bundle + (rest.length - 2) * P.single + projT + extra;
+      return { total: t, base, offer: 'عرض المادتين', per: P.g1Bundle / 2 };
+    }
+    if (grade === 2 && ['g2a', 'g2b', 'g2c', 'g2d'].every(id => rest.includes(id))) {
+      const t = P.g2Bundle + (rest.length - 4) * P.single + projT + extra;
+      return { total: t, base, offer: 'عرض الأربع مواد', per: P.g2Bundle / 4 };
+    }
     return { total: base, base, offer: null, per: P.single };
   }
 
@@ -449,7 +473,7 @@
 
   /* ---------- مشروع التخرج ---------- */
   function projectStudents(st, item) {
-    const ids = item.groupIds && item.groupIds.length ? item.groupIds : st.groups.filter(g => SUBJ[g.subjectId] && SUBJ[g.subjectId].grade === 3).map(g => g.id);
+    const ids = item.groupIds && item.groupIds.length ? item.groupIds : st.groups.filter(g => g.subjectId === 'g3a').map(g => g.id);
     const out = [];
     const d = today();
     for (const s of st.students) {
@@ -510,7 +534,7 @@
   }
   /* طلاب الصف التالت في مجموعات معينة (أو الكل) */
   function projectRoster(st, groupIds, since) {
-    const ids = groupIds && groupIds.length ? groupIds : st.groups.filter(g => SUBJ[g.subjectId] && SUBJ[g.subjectId].grade === 3).map(g => g.id);
+    const ids = groupIds && groupIds.length ? groupIds : st.groups.filter(g => g.subjectId === 'g3a').map(g => g.id);
     const out = [];
     for (const s of st.students) {
       if (s.grade !== 3) continue;
@@ -977,7 +1001,7 @@
   }
 
   const E = {
-    SUBJECTS, SUBJ, GRADES, WEEK, DAY_NAMES, MONTHS, METHODS, payMethod, payLabel,
+    SUBJECTS, SUBJ, GRADES, setCustomSubjects, WEEK, DAY_NAMES, MONTHS, METHODS, payMethod, payLabel,
     iso, parse, addDays, dow, today, monthKey, monthStart, monthEnd, addMonths, monthName, monthLabel, weekStart, fmtDate, fmtShort, fmtTime,
     defaultState, uid, setNow, regDate, firstChargeDate, isActiveDay, termOf, groupById, groupScheduleAt, currentSchedule, groupLabel, occurrences, sessionByKey,
     groupOfEnrollment, currentGroupId, isEnrollmentActive, enrollmentSessions, coveredBy, coveredMap, weekOf, priceFor, monthlyTotal, enrollmentCharges, studentLedger, billLabel, billShort,

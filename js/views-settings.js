@@ -26,6 +26,16 @@ Views.settings = () => {
           <span class="row" style="gap:6px"><input class="input sm num" type="number" inputmode="numeric" value="${P[k]}" data-change="setPrice" data-k="${k}" style="width:84px;text-align:center;font-weight:700"><span class="sm muted">ج</span></span></label>`).join('')}</div>
       <div class="small muted" style="padding:0 4px">تغيير السعر بيأثر على كل الحسابات (القديمة والجديدة).</div></section>
 
+    <section style="display:flex;flex-direction:column;gap:8px"><h2 class="label-sm">المواد</h2>
+      <div class="card tight">${[1, 2, 3].map(gr => `<div class="label-sm" style="padding:10px 0 2px">${E.GRADES[gr]}</div>${E.SUBJECTS.filter(x => x.grade === gr).map(x => {
+        const ng = st.groups.filter(g => g.subjectId === x.id).length;
+        return x.custom
+          ? `<button class="list-row tap" data-act="editSubject" data-id="${x.id}" style="width:100%;text-align:right"><span class="sub-ic g${gr}">${ic('book', 16)}</span><span class="grow stack" style="gap:1px"><span class="b">${esc(x.name)}</span><span class="small muted">مادة مضافة · ${ng} ${ng === 1 ? 'مجموعة' : 'مجموعات'}</span></span><b class="num">${money(x.price)}</b>${ic('edit', 16)}</button>`
+          : `<div class="list-row"><span class="sub-ic g${gr}">${ic('book', 16)}</span><span class="grow stack" style="gap:1px"><span class="b">${esc(x.name)}</span><span class="small muted">${ng} ${ng === 1 ? 'مجموعة' : 'مجموعات'} · السعر من "الأسعار والعروض"</span></span></div>`;
+      }).join('')}`).join('')}</div>
+      <button class="btn soft" data-act="editSubject">${ic('plus', 18)} إضافة مادة جديدة</button>
+      <div class="small muted" style="padding:0 4px">المادة الجديدة ليها سعر شهري خاص بيها (كل ٤ حصص) ومش بتدخل في العروض. بعد ما تضيفها اعملها مجموعة من "المجموعات".</div></section>
+
     <section style="display:flex;flex-direction:column;gap:8px"><h2 class="label-sm">قواعد مشروع التخرج</h2>
       <div class="card tight">
         <label class="set-row"><span class="stack"><span class="b">درجة السؤال الافتراضية</span><span class="small muted">تقدر تغيرها لكل سؤال لوحده</span></span><input class="input sm num" type="number" inputmode="decimal" value="${E.projRules(st).maxQ}" data-change="setProj" data-k="maxQ" style="width:72px;text-align:center;font-weight:700"></label>
@@ -403,4 +413,41 @@ ACT.audit = () => {
     : `<div class="empty"><span class="ic" style="background:var(--green-soft);color:var(--green)">${ic('check', 30, 2.6)}</span><h3>كله سليم</h3><span class="sm">مفيش أي حاجة غريبة في الحساب أو البيانات</span></div>`}
     <div class="small muted" style="line-height:1.7">${ic('info', 14)} الحساب نفسه بيتعمل من الأول بعد أي تعديل (الحصص المحسوبة × سعر الشهر − الدفعات)، فمفيش أرقام بتتجمع غلط مع الوقت. الفحص ده بيدوّر على أخطاء في البيانات اللي اتدخلت.</div>
     <button class="btn ghost" data-close>تمام</button>`);
+};
+
+/* إضافة / تعديل مادة إضافية */
+ACT.editSubject = el => {
+  const st = App.st, list = st.settings.customSubjects || [];
+  const c = el.dataset.id ? list.find(x => x.id === el.dataset.id) : null;
+  const used = c ? st.groups.some(g => g.subjectId === c.id) || st.students.some(s => s.enrollments.some(e => e.subjectId === c.id)) : false;
+  const sh = sheet(`<h2>${c ? 'تعديل المادة' : 'مادة جديدة'}</h2>
+    <label class="field">اسم المادة<input class="input" id="cs-n" value="${esc(c ? c.name : '')}" placeholder="مثلاً: رسم فني" autofocus></label>
+    <div class="grid2">
+      <label class="field">اسم مختصر<input class="input" id="cs-s" value="${esc(c ? c.short || '' : '')}" placeholder="يظهر في الجدول"></label>
+      <label class="field">السعر الشهري<input class="input num" type="number" inputmode="numeric" id="cs-p" value="${c ? c.price : st.settings.prices.single}" style="font-weight:700"></label>
+    </div>
+    <div class="field">الصف<div class="seg" id="cs-g">${[1, 2, 3].map(g => `<button type="button" data-g="${g}" class="${(c ? +c.grade : 1) === g ? 'on' : ''}" ${used ? 'disabled' : ''}>${['', 'الأول', 'الثاني', 'الثالث'][g]}</button>`).join('')}</div>
+      <span class="hint">${used ? 'الصف مش بيتغير بعد ما المادة يبقى ليها مجموعات أو طلاب' : 'المادة هتظهر لطلاب الصف ده لما تضيفهم'}</span></div>
+    ${c && used ? `<div class="banner amber">${ic('info', 18)}<span>تغيير السعر بيأثر على كل حسابات المادة دي (القديمة والجديدة).</span></div>` : ''}
+    <div class="grid2">${c ? `<button class="btn danger-ghost" id="cs-del">${ic('trash', 18)} حذف</button>` : '<button class="btn ghost" data-close>رجوع</button>'}<button class="btn" id="cs-ok">${ic('check', 18)} حفظ</button></div>`);
+  let grade = c ? +c.grade : 1;
+  $('#cs-g', sh.el).onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; grade = +b.dataset.g; $$('#cs-g button', sh.el).forEach(x => x.classList.toggle('on', x === b)); };
+  $('#cs-ok', sh.el).onclick = () => {
+    const name = $('#cs-n', sh.el).value.trim().replace(/\s+/g, ' '), short = $('#cs-s', sh.el).value.trim(), price = Math.round(+$('#cs-p', sh.el).value);
+    if (!name) return toast('اكتب اسم المادة', { type: 'err', sound: 'err' });
+    if (!(price >= 0) || $('#cs-p', sh.el).value === '') return toast('اكتب سعر المادة', { type: 'err', sound: 'err' });
+    if (E.SUBJECTS.some(x => x.name === name && (!c || x.id !== c.id))) return toast('فيه مادة بنفس الاسم', { type: 'err', sound: 'err' });
+    sh.close();
+    commit(S => {
+      S.settings.customSubjects = S.settings.customSubjects || [];
+      if (c) Object.assign(S.settings.customSubjects.find(x => x.id === c.id), { name, short: short || name.split(' ')[0], price, grade });
+      else S.settings.customSubjects.push({ id: 'cs' + E.uid(S), name, short: short || name.split(' ')[0], price, grade, created: E.today() });
+    }, c ? 'المادة اتعدلت' : 'المادة اتضافت — اعملها مجموعة من "المجموعات"', { ms: 4500 });
+  };
+  if (c) $('#cs-del', sh.el).onclick = async () => {
+    if (used) return toast('المادة دي ليها مجموعات أو طلاب — امسحهم الأول', { type: 'err', sound: 'err', ms: 4500 });
+    sh.close();
+    if (!(await confirmBox({ title: 'حذف المادة؟', text: esc(c.name), ok: 'حذف', danger: true, icon: 'trash' }))) return;
+    commit(S => { S.settings.customSubjects = S.settings.customSubjects.filter(x => x.id !== c.id); }, 'المادة اتحذفت', { type: 'warn' });
+  };
 };

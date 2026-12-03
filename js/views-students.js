@@ -382,7 +382,7 @@ function studentForm(s) {
         const groups = st.groups.filter(gg => gg.subjectId === sub.id);
         const gid = e ? E.currentGroupId(e) : (groups[0] || {}).id;
         return `<div class="check-card ${e ? 'on locked' : ''}" data-sub="${sub.id}" data-locked="${e ? 1 : ''}">
-          <button type="button" class="check-row" data-act="sfToggle" aria-pressed="${!!e}"><span class="box">${ic('check', 16, 3)}</span><span class="grow b">${esc(sub.name)}</span><span class="small muted">${g === 3 ? money(st.settings.prices.project) : money(st.settings.prices.single)}</span></button>
+          <button type="button" class="check-row" data-act="sfToggle" aria-pressed="${!!e}"><span class="box">${ic('check', 16, 3)}</span><span class="grow b">${esc(sub.name)}</span><span class="small muted">${sub.custom ? money(sub.price) : sub.id === 'g3a' ? money(st.settings.prices.project) : money(st.settings.prices.single)}</span></button>
           <div class="sf-more" ${e ? '' : 'hidden'} style="display:flex;flex-direction:column;gap:8px">
             ${groups.length ? `<label class="row small muted" style="gap:10px">المجموعة<select class="input select sm grow" data-role="group" data-change="sfGroup">${groups.map(gg => `<option value="${gg.id}" ${gg.id === gid ? 'selected' : ''}>${esc(E.groupLabel(st, gg))}</option>`).join('')}</select></label>` : `<div class="banner amber" style="padding:8px 10px">${ic('alert', 16)}<span>مفيش مجموعة للمادة دي. <a href="#/groups">أضف مجموعة</a></span></div>`}
             ${groups.length && e ? `<div class="row between small muted" style="gap:10px"><span>تاريخ الالتحاق: <b style="color:var(--ink)">${E.fmtDate(e.startDate)}</b></span><button type="button" class="link" data-act="editStart" data-s="${s.id}">تعديل</button></div>` : ''}
@@ -433,8 +433,7 @@ function sfPrice() {
   let explain;
   if (!picked.length) explain = 'اختار مادة واحدة على الأقل';
   else if (m.offer) explain = `${m.offer}: ${fmt(m.total)} بدل ${fmt(m.base)} · كل مادة ${fmt(m.per)} ج من العرض`;
-  else if (g === 3) explain = 'مشروع التخرج ' + fmt(m.total) + ' ج في الشهر';
-  else explain = picked.length + ' × ' + fmt(App.st.settings.prices.single) + ' ج · كل مادة بتتحسب لوحدها';
+  else explain = picked.map(id => E.SUBJ[id].short + ' ' + fmt(E.SUBJ[id].custom ? E.SUBJ[id].price : id === 'g3a' ? App.st.settings.prices.project : App.st.settings.prices.single)).join(' + ') + ' ج · كل مادة بتتحسب لوحدها';
   $('#sf-price').innerHTML = `<div class="row between"><span class="sm" style="color:var(--on-ink-muted)">الاشتراك الشهري (كل ٤ حصص)</span>${m.offer ? `<span class="chip" style="background:var(--accent);color:var(--ink)">${m.offer}</span>` : ''}</div>
     <div class="row" style="align-items:baseline;gap:10px"><span class="money-big">${fmt(m.total)} ج</span>${m.offer ? `<span class="old">${fmt(m.base)} ج</span>` : ''}</div>
     <div class="sm" style="color:var(--on-ink-muted);line-height:1.6">${explain}</div>`;
