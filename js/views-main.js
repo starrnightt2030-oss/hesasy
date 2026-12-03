@@ -131,8 +131,8 @@ Views.home = () => {
     </nav>`}
 
     ${nothing ? `<section class="card"><div class="empty"><span class="ic">${ic('layers', 30)}</span><h3>أهلًا بيك! نبدأ منين؟</h3>
-      <div class="sm">١. أضف المجموعات (المادة + اليوم + الساعة)<br>٢. أضف الطلاب ومواد كل طالب<br>والتطبيق هيحسب كل حاجة لوحده.</div>
-      <a class="btn accent" href="#/groups">${ic('plus', 18)} أضف أول مجموعة</a></div></section>` : `
+      <div class="sm" style="line-height:1.9">١. أضف المواد اللي بتدرّسها وسعر كل مادة (والعروض لو فيه)<br>٢. أضف المجموعات (المادة + اليوم + الساعة)<br>٣. أضف الطلاب ومواد كل طالب<br>والتطبيق هيحسب كل حاجة لوحده.</div>
+      ${E.SUBJECTS.length ? `<a class="btn accent" href="#/groups">${ic('plus', 18)} أضف أول مجموعة</a>` : `<button class="btn accent" data-act="goSubjects">${ic('plus', 18)} أضف المواد</button>`}</div></section>` : `
     <section class="sec">
       <div class="sec-title"><h2>اعمل إيه النهارده</h2>${tasks.length ? `<span class="count-pill">${tasks.length}</span>` : ''}</div>
       ${tasks.length ? `<div class="tasks">${tasks.map(x => `<a class="task tap ${x.tone}" href="${x.href}" ${x.act ? `data-act="${x.act}"` : ''}>
@@ -425,13 +425,15 @@ ACT.cancelMakeup = async el => {
 
 /* ---------- المجموعات ---------- */
 /* قائمة المجموعات وصفحة المجموعة في views-groups.js */
+ACT.goSubjects = () => { go('settings'); setTimeout(() => { const el = document.getElementById('set-subjects'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 120); };
 ACT.editGroup = el => {
+  if (!E.SUBJECTS.length) { toast('أضف المواد الأول من الإعدادات', { type: 'warn', ms: 4000 }); return ACT.goSubjects(); }
   const st = App.st;
   const g = el.dataset.g ? E.groupById(st, el.dataset.g) : null;
   const cur = g ? E.currentSchedule(g) : { day: 6, time: '16:00' };
   const used = g && st.students.some(s => s.enrollments.some(e => (e.groupHist || []).some(h => h.groupId === g.id)));
   const s = sheet(`<h2>${g ? 'تعديل المجموعة' : 'مجموعة جديدة'}</h2>
-    <label class="field">المادة<select class="input select" id="gf-s" ${used ? 'disabled' : ''}>${[1, 2, 3].map(gr => `<optgroup label="${E.GRADES[gr]}">${E.SUBJECTS.filter(x => x.grade === gr).map(x => `<option value="${x.id}" ${g && g.subjectId === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>`).join('')}</select>
+    <label class="field">المادة<select class="input select" id="gf-s" ${used ? 'disabled' : ''}>${[1, 2, 3].filter(gr => E.SUBJECTS.some(x => x.grade === gr)).map(gr => `<optgroup label="${E.GRADES[gr]}">${E.SUBJECTS.filter(x => x.grade === gr).map(x => `<option value="${x.id}" ${g && g.subjectId === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>`).join('')}</select>
       ${used ? '<span class="hint">المادة مش بتتغير لأن فيه طلاب مسجلين في المجموعة</span>' : ''}</label>
     <label class="field">اسم مميز (اختياري)<input class="input" id="gf-n" value="${esc(g ? g.name : '')}" placeholder="مثلاً: مجموعة أ"></label>
     <div class="grid2">

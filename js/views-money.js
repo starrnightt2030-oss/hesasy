@@ -85,11 +85,11 @@ ACT.toggleDues = el => { App.ui.openGroup = App.ui.openGroup === el.dataset.g ? 
 const ITEM_ICONS = ['print', 'monitor', 'wrench', 'image', 'pen', 'box', 'cpu', 'book'];
 Views.project = () => {
   const st = App.st;
-  const g3 = st.groups.filter(g => g.subjectId === 'g3a');
+  const g3 = st.groups.filter(g => E.isProject(g.subjectId));
   const items = st.projectItems.map(it => ({ it, list: E.projectStudents(st, it) }));
   let need = 0, got = 0;
   items.forEach(({ it, list }) => list.forEach(x => { need += it.price; got += Math.min(it.price, x.paid); }));
-  const n3 = st.students.filter(s => s.grade === 3 && s.status !== 'withdrawn').length;
+  const n3 = st.students.filter(s => hasProject(s) && s.status !== 'withdrawn').length;
   const open = App.ui.openItem;
   return `
   <header class="hero-head flat green">
@@ -148,7 +148,7 @@ ACT.projUnpay = async el => {
 ACT.editItem = el => {
   const st = App.st;
   const it = el.dataset.i ? st.projectItems.find(x => x.id === el.dataset.i) : null;
-  const g3 = st.groups.filter(g => g.subjectId === 'g3a');
+  const g3 = st.groups.filter(g => E.isProject(g.subjectId));
   let icon = it ? it.icon : 'print';
   const s = sheet(`<h2>${it ? 'تعديل البند' : 'بند جديد'}</h2>
     <label class="field">اسم البند<input class="input" id="it-n" value="${esc(it ? it.name : '')}" placeholder="مثلاً: طباعة وتجليد كتيب المشروع" autofocus></label>
@@ -247,7 +247,7 @@ ACT.report = async el => {
   else if (r === 'project') { title = 'مستلزمات المشروع'; body = `<label class="field">البند<select class="input select" id="rp-i"><option value="">كل البنود</option>${st.projectItems.map(it => `<option value="${it.id}" ${it.id === el.dataset.i ? 'selected' : ''}>${esc(it.name)}</option>`).join('')}</select></label>`; }
   else if (r === 'student') { title = 'كشف حساب طالب'; body = `<label class="field">الطالب<select class="input select" id="rp-s">${st.students.slice().sort((a, b) => a.name.localeCompare(b.name, 'ar')).map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></label>`; }
   else if (r === 'projAtt' || r === 'projQ' || r === 'projGrades') {
-    const gs = st.groups.filter(g => g.subjectId === 'g3a');
+    const gs = st.groups.filter(g => E.isProject(g.subjectId));
     if (!gs.length) return toast('مفيش مجموعات مشروع تخرج', { type: 'warn' });
     title = r === 'projAtt' ? 'الغياب والخصومات' : r === 'projGrades' ? 'كشف الدرجات الشهري' : 'تقييم الأسئلة';
     body = `<label class="field">المجموعة<select class="input select" id="rp-g"><option value="">كل المجموعات</option>${gs.map(g => `<option value="${g.id}" ${g.id === App.ui.projGroup ? 'selected' : ''}>${esc(E.groupLabel(st, g))}</option>`).join('')}</select></label>`;

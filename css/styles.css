@@ -659,3 +659,5 @@ h1, h2, h3, .brand-name, .money-big, .num { letter-spacing: -.2px; }
 .log-ic { width: 32px; height: 32px; border-radius: 10px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; background: var(--ground); color: var(--muted); }
 .log-ic.green { background: var(--green-soft); color: var(--green); } .log-ic.red { background: var(--red-soft); color: var(--red); }
 .log-ic.blue { background: var(--blue-soft); color: var(--blue); } .log-ic.violet { background: var(--violet-soft); color: var(--violet); } .log-ic.amber { background: var(--accent-soft); color: var(--accent-text); }
+.tabbar { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.tabbar a[hidden] { display: none; }
