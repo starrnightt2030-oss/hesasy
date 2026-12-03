@@ -3,7 +3,7 @@
 const E = window.Engine;
 const App = window.App = {
   st: null, C: null, sec: null, unlocked: false, revealed: false, ui: {}, hiddenAt: 0,
-  version: '2.7.0'
+  version: '2.8.0'
 };
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -250,8 +250,11 @@ function pickFile(accept) {
 }
 
 /* ---------- حفظ التعديلات ---------- */
+/* الطالب مشترك في مادة مشروع تخرج؟ */
+const hasProject = s => s.enrollments.some(e => E.isProject(e.subjectId));
+window.hasProject = hasProject;
 function recompute() {
-  E.setCustomSubjects(App.st.settings.customSubjects);   // المواد الإضافية
+  E.setCatalog(App.st.settings);   // المواد والعروض اللي المدرس حددها
   E.setNow(E.today(), nowHM());            // الحصة بتتحسب بعد معادها بس
   App.C = E.computeAll(App.st);
   App.miss = E.missingAttendance(App.st);
@@ -305,6 +308,8 @@ function render() {
   view.classList.toggle('no-tabs', !isTab);
   $('#tabbar').hidden = !isTab;
   $$('#tabbar a').forEach(a => a.classList.toggle('on', a.dataset.r === tab));
+  // تاب "المشروع" بيظهر بس لو فيه مادة مشروع تخرج
+  const pj = $('#tabbar a[data-r="project"]'); if (pj) pj.hidden = !E.SUBJECTS.some(x => x.project);
   if (sameRoute) window.scrollTo(0, y); else window.scrollTo(0, 0);
   lastRoute = key;
   const after = window.Views[V + '_after']; if (after) after(r.arg);

@@ -4,27 +4,45 @@
 (function (root) {
   'use strict';
 
-  const SUBJECTS = [
+  /* المواد كلها بيحددها المدرس من الإعدادات (st.settings.subjects): اسم + صف + سعر شهري.
+   * LEGACY = مواد النسخ القديمة — بتتحول لمواد عادية مرة واحدة عند التحديث علشان البيانات القديمة متضيعش. */
+  const LEGACY = [
     { id: 'g1a', grade: 1, name: 'خامات', short: 'خامات' },
     { id: 'g1b', grade: 1, name: 'أساسيات هندسة كهربية', short: 'أساسيات' },
     { id: 'g2a', grade: 2, name: 'تحكم آلي', short: 'تحكم' },
     { id: 'g2b', grade: 2, name: 'مقايسات كهربية', short: 'مقايسات' },
     { id: 'g2c', grade: 2, name: 'تركيبات كهربية', short: 'تركيبات' },
     { id: 'g2d', grade: 2, name: 'آلات كهربية', short: 'آلات' },
-    { id: 'g3a', grade: 3, name: 'مشروع التخرج', short: 'المشروع' }
+    { id: 'g3a', grade: 3, name: 'مشروع التخرج', short: 'المشروع', project: true }
   ];
-  const SUBJ = Object.fromEntries(SUBJECTS.map(s => [s.id, s]));
-  const BUILTIN = SUBJECTS.length;
-  /* مواد إضافية بيضيفها المدرس من الإعدادات (اسم + صف + سعر شهري خاص بيها).
-   * بتتضاف لنفس قايمة المواد علشان كل الشاشات تشوفها، ومش بتدخل في عروض الصف الأول/التاني. */
-  function setCustomSubjects(list) {
-    SUBJECTS.splice(BUILTIN);
-    Object.keys(SUBJ).forEach(k => { if (SUBJ[k].custom) delete SUBJ[k]; });
+  const SUBJECTS = [];
+  const SUBJ = {};
+  let BUNDLE_NAMES = {};
+  function setSubjects(list) {
+    SUBJECTS.splice(0);
+    Object.keys(SUBJ).forEach(k => delete SUBJ[k]);
     (list || []).forEach(c => {
-      if (!c || !c.id || !c.name || SUBJ[c.id] && !SUBJ[c.id].custom) return;
-      const sub = { id: c.id, grade: +c.grade || 1, name: c.name, short: c.short || c.name.split(' ')[0], price: Math.max(0, +c.price || 0), custom: true };
+      if (!c || !c.id || !c.name || SUBJ[c.id]) return;
+      const sub = { id: c.id, grade: +c.grade || 1, name: c.name, short: c.short || c.name.split(' ')[0], price: Math.max(0, +c.price || 0), project: !!c.project };
       SUBJECTS.push(sub); SUBJ[c.id] = sub;
     });
+  }
+  const isProject = id => !!(SUBJ[id] && SUBJ[id].project);
+  function setCatalog(settings) {
+    setSubjects(settings.subjects);
+    BUNDLE_NAMES = {}; (settings.bundles || []).forEach(b => { BUNDLE_NAMES[b.id] = b.name; });
+  }
+  /* تحويل بيانات النسخ القديمة (المواد الثابتة + أسعار single/project + عروض الصف الأول والتاني) */
+  function legacySubjects(settings) {
+    const P = settings.prices || {};
+    const single = P.single != null ? +P.single : 250, project = P.project != null ? +P.project : 400;
+    const subjects = LEGACY.map(x => Object.assign({}, x, { price: x.project ? project : single }))
+      .concat((settings.customSubjects || []).map(c => ({ id: c.id, name: c.name, short: c.short, grade: +c.grade || 1, price: +c.price || 0 })));
+    const bundles = [
+      { id: 'b1', name: 'عرض الصف الأول', subjectIds: ['g1a', 'g1b'], price: P.g1Bundle != null ? +P.g1Bundle : 400, oneBill: false },
+      { id: 'b2', name: 'عرض الصف الثاني', subjectIds: ['g2a', 'g2b', 'g2c', 'g2d'], price: P.g2Bundle != null ? +P.g2Bundle : 700, oneBill: true }
+    ];
+    return { subjects, bundles };
   }
   const GRADES = { 1: 'الصف الأول', 2: 'الصف الثاني', 3: 'الصف الثالث' };
   // ترتيب الأسبوع المصري: السبت أولًا. القيم = getDay()
@@ -71,8 +89,9 @@
         iconId: 'logo',
         iconData: null,
         accent: '#E8962E',
-        prices: { single: 250, g1Bundle: 400, g2Bundle: 700, project: 400 },
-        customSubjects: [],
+        subjects: [],          // المواد: {id, name, short, grade, price, project}
+        bundles: [],           // العروض: {id, name, subjectIds, price}
+        subjectsV2: true,
         terms: [
           { id: 't1', name: 'الترم الأول', start: sy + '-09-01', end: (sy + 1) + '-01-31' },
           { id: 't2', name: 'الترم الثاني', start: (sy + 1) + '-02-01', end: (sy + 1) + '-06-15' }
@@ -247,43 +266,39 @@
   /* العرض بيتحدد بالمواد اللي الطالب مسجل فيها ومنسحبش منها — مش بالمواد اللي حصتها بدأت.
    * D = بداية الدورة. في أول دورة بنشوف المواد اللي اتسجلت معاها لحد يوم تسجيلها. */
   function priceFor(st, student, e, D) {
-    const P = st.settings.prices;
     const subj = SUBJ[e.subjectId];
-    if (!subj) return { price: P.single, bundle: false };
-    if (subj.custom) return { price: subj.price, bundle: false };
-    if (subj.id === 'g3a') return { price: P.project, bundle: false };
-    const r = regDate(student, e);
-    const at = D < r ? r : D;
-    const active = new Set(
-      student.enrollments
-        .filter(x => x.id === e.id || (SUBJ[x.subjectId] && SUBJ[x.subjectId].grade === subj.grade && regDate(student, x) <= at && (!x.endDate || x.endDate > at)))
-        .map(x => x.subjectId)
-    );
-    if (subj.grade === 1 && active.has('g1a') && active.has('g1b')) return { price: P.g1Bundle / 2, bundle: true };
-    if (subj.grade === 2 && ['g2a', 'g2b', 'g2c', 'g2d'].every(id => active.has(id))) return { price: P.g2Bundle / 4, bundle: true };
-    return { price: P.single, bundle: false };
+    if (!subj) return { price: 0, bundle: false };
+    const bundles = (st.settings.bundles || []).filter(b => b.subjectIds && b.subjectIds.length > 1 && b.subjectIds.includes(e.subjectId) && b.subjectIds.every(id => SUBJ[id]));
+    if (bundles.length) {
+      const r = regDate(student, e);
+      const at = D < r ? r : D;
+      const active = new Set(student.enrollments
+        .filter(x => x.id === e.id || (regDate(student, x) <= at && (!x.endDate || x.endDate > at)))
+        .map(x => x.subjectId));
+      const ok = bundles.filter(b => b.subjectIds.every(id => active.has(id))).sort((a, b) => b.subjectIds.length - a.subjectIds.length)[0];
+      if (ok) {
+        // سعر العرض بيتقسم على المواد بأرقام صحيحة ومجموعها = سعر العرض بالظبط
+        const n = ok.subjectIds.length, tot = Math.round(+ok.price || 0), base = Math.floor(tot / n), rem = tot - base * n;
+        const idx = ok.subjectIds.slice().sort().indexOf(e.subjectId);
+        return { price: base + (idx < rem ? 1 : 0), bundle: true, bundleId: ok.id };
+      }
+    }
+    return { price: subj.price, bundle: false };
   }
 
-  /* الشهر الحالي للطالب في الغرض المعروض (عرض الشاشة) */
+  /* الاشتراك الشهري لمجموعة مواد (العروض اللي موادها كلها موجودة + سعر باقي المواد) */
   function monthlyTotal(st, grade, subjectIds) {
-    const P = st.settings.prices;
-    // المواد الإضافية بسعرها، والباقي بالأسعار والعروض العادية
-    const extra = subjectIds.filter(id => SUBJ[id] && SUBJ[id].custom).reduce((a, id) => a + SUBJ[id].price, 0);
-    const ids = subjectIds.filter(id => !(SUBJ[id] && SUBJ[id].custom));
-    const n = ids.length;
-    if (!n) return { total: extra, base: extra, offer: null };
-    const proj = ids.filter(id => id === 'g3a').length, rest = ids.filter(id => id !== 'g3a');
-    const projT = proj * P.project;
-    const base = rest.length * P.single + projT + extra;
-    if (grade === 1 && ['g1a', 'g1b'].every(id => rest.includes(id))) {
-      const t = P.g1Bundle + (rest.length - 2) * P.single + projT + extra;
-      return { total: t, base, offer: 'عرض المادتين', per: P.g1Bundle / 2 };
-    }
-    if (grade === 2 && ['g2a', 'g2b', 'g2c', 'g2d'].every(id => rest.includes(id))) {
-      const t = P.g2Bundle + (rest.length - 4) * P.single + projT + extra;
-      return { total: t, base, offer: 'عرض الأربع مواد', per: P.g2Bundle / 4 };
-    }
-    return { total: base, base, offer: null, per: P.single };
+    const ids = subjectIds.filter(id => SUBJ[id]);
+    const base = ids.reduce((a, id) => a + SUBJ[id].price, 0);
+    if (!ids.length) return { total: 0, base: 0, offer: null };
+    let left = new Set(ids), total = 0;
+    const used = [];
+    (st.settings.bundles || []).filter(b => b.subjectIds && b.subjectIds.length > 1 && b.subjectIds.every(id => SUBJ[id]))
+      .sort((a, b) => b.subjectIds.length - a.subjectIds.length)
+      .forEach(b => { if (b.subjectIds.every(id => left.has(id))) { used.push(b); total += +b.price || 0; b.subjectIds.forEach(id => left.delete(id)); } });
+    left.forEach(id => { total += SUBJ[id].price; });
+    const per = ids.length ? Math.round(total / ids.length) : 0;
+    return { total, base, offer: used.length ? used.map(b => b.name).join(' + ') : null, per: used.length === 1 ? (+used[0].price || 0) / used[0].subjectIds.length : per };
   }
 
   /* ---------- الدورات (الشهور) والمستحقات ---------- */
@@ -297,7 +312,7 @@
     const out = [];
     for (let k = 1; k <= cycles; k++) {
       const start = k === 1 ? first : ses[4 * (k - 1)].date;
-      const { price, bundle } = priceFor(st, s, e, start);
+      const { price, bundle, bundleId } = priceFor(st, s, e, start);
       const held = Math.max(0, Math.min(4, n - 4 * (k - 1)));
       let amount = price, partial = false;
       if (ended && k === cycles && held < 4) { amount = Math.round(price * held / 4); partial = true; }
@@ -305,53 +320,58 @@
       out.push({
         id: e.id + '#' + k, studentId: s.id, enrollmentId: e.id, subjectId: e.subjectId,
         groupId: groupOfEnrollment(e, start), cycle: k, date: start, amount, price, held,
-        latest: k === cycles && !ended, partial, bundle, ended
+        latest: k === cycles && !ended, partial, bundle, bundleId: bundleId || null, ended
       });
     }
     return out;
   }
 
-  /* ---------- عرض الصف الثاني = مطالبة واحدة ----------
-   * الأربع مواد بيتحسبوا شهر بشهر كـ"فاتورة" واحدة بسعر العرض (700) بدل ٤ مطالبات منفصلة.
+  /* ---------- العرض = مطالبة واحدة ----------
+   * مواد العرض بيتحسبوا شهر بشهر كـ"فاتورة" واحدة بسعر العرض بدل مطالبة لكل مادة.
    * الشهر رقم j في العرض لكل مادة بيتجمع مع الشهر j للمواد التانية، وأول ما أي مادة تبدأ شهرها
    * الجديد في العرض، المطالبة بتنزل كاملة (المواد اللي لسه حصتها مجتش بتتحسب "pending"). */
-  const isG2Bundle = c => c.bundle && SUBJ[c.subjectId] && SUBJ[c.subjectId].grade === 2;
   function buildBills(st, s, charges, asOf) {
-    const series = new Map();                       // enrollmentId -> عدد شهور العرض
+    const series = new Map();                       // bundleId|enrollmentId -> عدد شهور العرض
     const bills = [];
-    const bundleBills = [];
+    const byBundle = new Map();                     // bundleId -> [bill لكل شهر]
+    const one = new Set((st.settings.bundles || []).filter(b => b.oneBill !== false).map(b => b.id));
     for (const c of charges) {
-      if (!isG2Bundle(c)) { bills.push({ id: 's:' + c.id, kind: 'single', date: c.date, parts: [c], j: 0 }); continue; }
-      const j = (series.get(c.enrollmentId) || 0) + 1;
-      series.set(c.enrollmentId, j);
+      if (!c.bundle || !c.bundleId || !one.has(c.bundleId)) { bills.push({ id: 's:' + c.id, kind: 'single', date: c.date, parts: [c], j: 0 }); continue; }
+      const sk = c.bundleId + '|' + c.enrollmentId;
+      const j = (series.get(sk) || 0) + 1;
+      series.set(sk, j);
       c.bj = j;
-      let b = bundleBills[j - 1];
-      if (!b) { b = bundleBills[j - 1] = { id: 'b:' + s.id + '#' + j, kind: 'bundle', grade: 2, date: c.date, parts: [], j }; bills.push(b); }
+      const arr = byBundle.get(c.bundleId) || []; byBundle.set(c.bundleId, arr);
+      let b = arr[j - 1];
+      if (!b) { b = arr[j - 1] = { id: 'b:' + s.id + ':' + c.bundleId + '#' + j, kind: 'bundle', bundleId: c.bundleId, date: c.date, parts: [], j }; bills.push(b); }
       b.parts.push(c);
       if (c.date < b.date) b.date = c.date;
     }
-    // آخر شهر في العرض: المواد اللي لسه شهرها مبدأش بتنزل معاه
-    const last = bundleBills[bundleBills.length - 1];
-    if (last) {
-      for (const e of s.enrollments) {
-        const sub = SUBJ[e.subjectId];
-        if (!sub || sub.grade !== 2 || (e.endDate && e.endDate <= asOf) || firstChargeDate(s, e) > asOf) continue;
-        if (last.parts.some(c => c.enrollmentId === e.id)) continue;
-        if ((series.get(e.id) || 0) !== last.j - 1) continue;
-        const pr = priceFor(st, s, e, last.date);
-        if (!pr.bundle) continue;
-        const k = charges.filter(x => x.enrollmentId === e.id).length + 1;
-        const c = { id: e.id + '#' + k, studentId: s.id, enrollmentId: e.id, subjectId: e.subjectId, groupId: currentGroupId(e), cycle: k, date: last.date,
-          amount: pr.price, price: pr.price, held: 0, latest: true, partial: false, bundle: true, ended: false, pending: true, bj: last.j };
-        last.parts.push(c);
-        charges.push(c);
+    byBundle.forEach((arr, bid) => {
+      const B = (st.settings.bundles || []).find(x => x.id === bid);
+      // آخر شهر في العرض: المواد اللي لسه شهرها مبدأش بتنزل معاه
+      const last = arr[arr.length - 1];
+      if (last && B) {
+        for (const e of s.enrollments) {
+          if (!B.subjectIds.includes(e.subjectId) || (e.endDate && e.endDate <= asOf) || firstChargeDate(s, e) > asOf) continue;
+          if (last.parts.some(c => c.enrollmentId === e.id)) continue;
+          if ((series.get(bid + '|' + e.id) || 0) !== last.j - 1) continue;
+          const pr = priceFor(st, s, e, last.date);
+          if (!pr.bundle || pr.bundleId !== bid) continue;
+          const k = charges.filter(x => x.enrollmentId === e.id).length + 1;
+          const c = { id: e.id + '#' + k, studentId: s.id, enrollmentId: e.id, subjectId: e.subjectId, groupId: currentGroupId(e), cycle: k, date: last.date,
+            amount: pr.price, price: pr.price, held: 0, latest: true, partial: false, bundle: true, bundleId: bid, ended: false, pending: true, bj: last.j };
+          last.parts.push(c);
+          charges.push(c);
+        }
       }
-    }
-    for (const b of bundleBills) {
-      b.latest = b === last && b.parts.some(c => !c.ended);
-      b.parts.forEach(c => { c.latest = b.latest; c.billId = b.id; });
-      b.parts.sort((x, y) => x.subjectId.localeCompare(y.subjectId));
-    }
+      for (const b of arr) {
+        if (!b) continue;
+        b.latest = b === last && b.parts.some(c => !c.ended);
+        b.parts.forEach(c => { c.latest = b.latest; c.billId = b.id; });
+        b.parts.sort((x, y) => x.subjectId.localeCompare(y.subjectId));
+      }
+    });
     for (const b of bills) {
       b.amount = b.parts.reduce((t, c) => t + c.amount, 0);
       if (b.kind === 'single') { b.latest = b.parts[0].latest; b.parts[0].billId = b.id; }
@@ -364,11 +384,11 @@
     return bills;
   }
   function billLabel(b) {
-    if (b.kind === 'bundle') return 'عرض الصف الثاني (' + b.parts.length + ' مواد)';
+    if (b.kind === 'bundle') return (BUNDLE_NAMES[b.bundleId] || 'العرض') + ' (' + b.parts.length + ' مواد)';
     return (SUBJ[b.subjectIds[0]] || {}).name || '—';
   }
   function billShort(b) {
-    if (b.kind === 'bundle') return 'عرض الصف الثاني';
+    if (b.kind === 'bundle') return BUNDLE_NAMES[b.bundleId] || 'العرض';
     return (SUBJ[b.subjectIds[0]] || {}).short || '—';
   }
 
@@ -473,12 +493,12 @@
 
   /* ---------- مشروع التخرج ---------- */
   function projectStudents(st, item) {
-    const ids = item.groupIds && item.groupIds.length ? item.groupIds : st.groups.filter(g => g.subjectId === 'g3a').map(g => g.id);
+    const ids = item.groupIds && item.groupIds.length ? item.groupIds : st.groups.filter(g => isProject(g.subjectId)).map(g => g.id);
     const out = [];
     const d = today();
     for (const s of st.students) {
-      if (s.grade !== 3) continue;
-      const e = s.enrollments.find(x => x.subjectId === 'g3a' && (!x.endDate || x.endDate >= (item.created || d)));
+      if (!s.enrollments.some(x => isProject(x.subjectId))) continue;
+      const e = s.enrollments.find(x => isProject(x.subjectId) && (!x.endDate || x.endDate >= (item.created || d)));
       if (!e) continue;
       const gid = currentGroupId(e);
       if (!ids.includes(gid)) continue;
@@ -509,7 +529,7 @@
     asOf = asOf || today();
     const R = projRules(st);
     const out = [];
-    s.enrollments.filter(e => e.subjectId === 'g3a').sort((a, b) => a.startDate.localeCompare(b.startDate)).forEach(e => {
+    s.enrollments.filter(e => isProject(e.subjectId)).sort((a, b) => a.startDate.localeCompare(b.startDate)).forEach(e => {
       const all = enrollmentSessions(st, e, addDays(asOf, 70));
       const ended = !!e.endDate && e.endDate <= asOf;
       for (let i = 0; i < all.length; i += 4) {
@@ -534,11 +554,11 @@
   }
   /* طلاب الصف التالت في مجموعات معينة (أو الكل) */
   function projectRoster(st, groupIds, since) {
-    const ids = groupIds && groupIds.length ? groupIds : st.groups.filter(g => g.subjectId === 'g3a').map(g => g.id);
+    const ids = groupIds && groupIds.length ? groupIds : st.groups.filter(g => isProject(g.subjectId)).map(g => g.id);
     const out = [];
     for (const s of st.students) {
-      if (s.grade !== 3) continue;
-      const e = s.enrollments.filter(x => x.subjectId === 'g3a' && (!x.endDate || x.endDate >= (since || today()))).pop();
+      if (!s.enrollments.some(x => isProject(x.subjectId))) continue;
+      const e = s.enrollments.filter(x => isProject(x.subjectId) && (!x.endDate || x.endDate >= (since || today()))).pop();
       if (!e) continue;
       const gid = currentGroupId(e);
       if (ids.includes(gid)) out.push({ student: s, groupId: gid });
@@ -1001,7 +1021,7 @@
   }
 
   const E = {
-    SUBJECTS, SUBJ, GRADES, setCustomSubjects, WEEK, DAY_NAMES, MONTHS, METHODS, payMethod, payLabel,
+    SUBJECTS, SUBJ, GRADES, LEGACY, setSubjects, setCatalog, isProject, legacySubjects, WEEK, DAY_NAMES, MONTHS, METHODS, payMethod, payLabel,
     iso, parse, addDays, dow, today, monthKey, monthStart, monthEnd, addMonths, monthName, monthLabel, weekStart, fmtDate, fmtShort, fmtTime,
     defaultState, uid, setNow, regDate, firstChargeDate, isActiveDay, termOf, groupById, groupScheduleAt, currentSchedule, groupLabel, occurrences, sessionByKey,
     groupOfEnrollment, currentGroupId, isEnrollmentActive, enrollmentSessions, coveredBy, coveredMap, weekOf, priceFor, monthlyTotal, enrollmentCharges, studentLedger, billLabel, billShort,

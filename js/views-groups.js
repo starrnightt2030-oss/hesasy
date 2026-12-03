@@ -28,8 +28,9 @@ Views.groups = () => {
   <header class="plain-head">${backBtn()}<h1>المجموعات والمواعيد</h1></header>
   <main class="pad">
     <div class="banner blue">${ic('info', 18)}<span>المجموعة = مادة + يوم + ساعة. افتح أي مجموعة علشان تشوف كل طالب فين في شهره ومين دفع ومين لأ، والحضور والغياب، ونقل الطلاب.</span></div>
-    ${[1, 2, 3].map(gr => {
-      const gs = st.groups.filter(g => E.SUBJ[g.subjectId].grade === gr);
+    ${!E.SUBJECTS.length ? `<div class="card empty" style="padding:22px"><span class="ic">${ic('book', 28)}</span><h3>أضف المواد الأول</h3><span class="sm">قبل ما تعمل مجموعات، ضيف المواد اللي بتدرّسها وسعر كل مادة</span><a class="btn accent" href="#/settings" data-act="goSubjects">${ic('plus', 18)} إضافة المواد</a></div>` : ''}
+    ${[1, 2, 3].filter(gr => E.SUBJECTS.some(x => x.grade === gr) || st.groups.some(g => (E.SUBJ[g.subjectId] || {}).grade === gr)).map(gr => {
+      const gs = st.groups.filter(g => (E.SUBJ[g.subjectId] || {}).grade === gr);
       return `<section style="display:flex;flex-direction:column;gap:8px"><div class="row" style="gap:8px">${gradeChip(gr)}<span class="small muted">${gs.length} مجموعة</span></div>
         ${gs.length ? `<div class="card tight">${gs.sort((a, b) => a.subjectId.localeCompare(b.subjectId)).map(g => {
           const rs = groupMonthRows(g.id);
@@ -43,7 +44,7 @@ Views.groups = () => {
         }).join('')}</div>` : `<div class="card small muted">مفيش مجموعات للصف ده</div>`}</section>`;
     }).join('')}
     ${st.groups.length ? `<button class="btn ghost" data-act="report" data-r="attendance">${ic('print', 18)} تقرير الحضور والغياب لكل المجموعات</button>` : ''}
-    <button class="btn accent lg" data-act="editGroup">${ic('plus', 20)} مجموعة جديدة</button>
+    ${E.SUBJECTS.length ? `<button class="btn accent lg" data-act="editGroup">${ic('plus', 20)} مجموعة جديدة</button>` : ''}
   </main>`;
 };
 

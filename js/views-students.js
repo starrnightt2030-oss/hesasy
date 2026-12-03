@@ -71,7 +71,7 @@ Views.student = id => {
   let pres = 0, abs = 0, total = 0;
   s.enrollments.forEach(e => E.enrollmentSessions(st, e, t).forEach(o => { total++; const v = (st.attendance[o.key] || {})[s.id]; if (v === 'p') pres++; else if (v === 'a') abs++; }));
   const ens = s.enrollments.slice().sort((a, b) => (a.endDate ? 1 : 0) - (b.endDate ? 1 : 0));
-  const tabs = [['money', 'الحساب'], ['att', 'الحضور'], ['subjects', 'المواد'], ...(s.grade === 3 ? [['grades', 'الدرجات']] : []), ['log', 'السجل']];
+  const tabs = [['money', 'الحساب'], ['att', 'الحضور'], ['subjects', 'المواد'], ...(hasProject(s) ? [['grades', 'الدرجات']] : []), ['log', 'السجل']];
   const firstStart = s.enrollments.filter(e => !e.endDate).map(e => e.startDate).sort()[0] || (s.enrollments.map(e => e.startDate).sort()[0]);
   if (App.ui.stuTabFor !== id) { App.ui.stuTabFor = id; App.ui.stuTab = null; }
   const tab = tabs.some(x => x[0] === App.ui.stuTab) ? App.ui.stuTab : 'money';
@@ -145,7 +145,7 @@ Views.student = id => {
     </section>
     ${s.phone || s.notes ? `<section class="card stack" style="gap:6px">${s.phone ? `<div class="row between"><span class="sm muted">موبايل ولي الأمر</span><a class="b num" href="tel:${esc(s.phone)}" style="text-decoration:none">${esc(s.phone)}</a></div>` : ''}${s.notes ? `<div class="sm"><span class="muted">ملاحظات: </span>${esc(s.notes)}</div>` : ''}</section>` : ''}
     <section class="card" style="display:flex;flex-direction:column;gap:10px;margin-bottom:8px">
-      <div class="sm muted" style="line-height:1.7">السحب من مادة بيلغي العرض للمواد الباقية من دورتها الجاية (كل مادة ترجع ${money(st.settings.prices.single)}). المادة المسحوبة بتتحسب بعدد الحصص اللي اتعملت بس.</div>
+      <div class="sm muted" style="line-height:1.7">السحب من مادة بيلغي العرض للمواد الباقية من دورتها الجاية (كل مادة ترجع لسعرها العادي). المادة المسحوبة بتتحسب بعدد الحصص اللي اتعملت بس.</div>
       <div class="grid2">
         ${act.length ? `<button class="btn ghost" data-act="withdraw" data-s="${s.id}">سحب من مادة</button><button class="btn danger-ghost" data-act="withdraw" data-s="${s.id}" data-all="1">إلغاء الاشتراك</button>` : `<a class="btn ghost" href="#/student-edit/${s.id}">إعادة اشتراك</a><button class="btn danger-ghost" data-act="delStudent" data-s="${s.id}">${ic('trash', 18)} حذف نهائي</button>`}
       </div>
@@ -160,7 +160,7 @@ Views.student = id => {
     ` : ''}
     ${tab === 'log' ? studentLogHTML(s) : ''}
     ${tab === 'grades' ? `
-    ${s.grade === 3 ? projectStudentSections(s) : ''}
+    ${hasProject(s) ? projectStudentSections(s) : ''}
     ` : ''}
   </main>`;
 };
@@ -269,7 +269,7 @@ ACT.withdraw = el => {
     }).join('');
     const breaks = !all && E.monthlyTotal(st, s.grade, act.map(e => e.subjectId)).offer;
     $('#wd-prev', sh.el).innerHTML = `<div class="card" style="background:var(--ground);box-shadow:none">${rows}
-      ${breaks ? `<div class="banner amber" style="margin-top:6px">${ic('alert', 18)}<span>الطالب كان على <b>${breaks}</b> — العرض هيتلغي، والمواد الباقية هتتحسب ${money(st.settings.prices.single)} لكل مادة من دورتها الجاية.</span></div>` : ''}
+      ${breaks ? `<div class="banner amber" style="margin-top:6px">${ic('alert', 18)}<span>الطالب كان على <b>${breaks}</b> — العرض هيتلغي، والمواد الباقية هتتحسب بسعرها العادي من دورتها الجاية.</span></div>` : ''}
       <div class="row between" style="margin-top:8px"><span class="sm muted">المطلوب منه بعد السحب</span><b class="num">${money(Math.max(0, after.balance))}</b></div></div>`;
   };
   sh.el.addEventListener('change', preview);
@@ -377,12 +377,13 @@ function studentForm(s) {
       ${hasEnr ? '<span class="small muted">الصف مش بيتغير بعد ما الطالب يشترك في مواد</span>' : ''}</fieldset>
     ${[1, 2, 3].map(g => `<fieldset class="sf-sec" data-g="${g}" ${g !== grade ? 'hidden' : ''} style="border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px">
       <legend class="field" style="padding:0;margin-bottom:8px">المواد والمجموعات</legend>
+      ${E.SUBJECTS.some(x => x.grade === g) ? '' : `<div class="card small muted" style="box-shadow:none;border:1px dashed var(--line)">مفيش مواد للصف ده. <button type="button" class="link" data-act="goSubjects">أضف مواد من الإعدادات</button></div>`}
       ${E.SUBJECTS.filter(x => x.grade === g).map(sub => {
         const e = activeBy(sub.id);
         const groups = st.groups.filter(gg => gg.subjectId === sub.id);
         const gid = e ? E.currentGroupId(e) : (groups[0] || {}).id;
         return `<div class="check-card ${e ? 'on locked' : ''}" data-sub="${sub.id}" data-locked="${e ? 1 : ''}">
-          <button type="button" class="check-row" data-act="sfToggle" aria-pressed="${!!e}"><span class="box">${ic('check', 16, 3)}</span><span class="grow b">${esc(sub.name)}</span><span class="small muted">${sub.custom ? money(sub.price) : sub.id === 'g3a' ? money(st.settings.prices.project) : money(st.settings.prices.single)}</span></button>
+          <button type="button" class="check-row" data-act="sfToggle" aria-pressed="${!!e}"><span class="box">${ic('check', 16, 3)}</span><span class="grow b">${esc(sub.name)}</span><span class="small muted">${money(sub.price)}</span></button>
           <div class="sf-more" ${e ? '' : 'hidden'} style="display:flex;flex-direction:column;gap:8px">
             ${groups.length ? `<label class="row small muted" style="gap:10px">المجموعة<select class="input select sm grow" data-role="group" data-change="sfGroup">${groups.map(gg => `<option value="${gg.id}" ${gg.id === gid ? 'selected' : ''}>${esc(E.groupLabel(st, gg))}</option>`).join('')}</select></label>` : `<div class="banner amber" style="padding:8px 10px">${ic('alert', 16)}<span>مفيش مجموعة للمادة دي. <a href="#/groups">أضف مجموعة</a></span></div>`}
             ${groups.length && e ? `<div class="row between small muted" style="gap:10px"><span>تاريخ الالتحاق: <b style="color:var(--ink)">${E.fmtDate(e.startDate)}</b></span><button type="button" class="link" data-act="editStart" data-s="${s.id}">تعديل</button></div>` : ''}
@@ -433,7 +434,7 @@ function sfPrice() {
   let explain;
   if (!picked.length) explain = 'اختار مادة واحدة على الأقل';
   else if (m.offer) explain = `${m.offer}: ${fmt(m.total)} بدل ${fmt(m.base)} · كل مادة ${fmt(m.per)} ج من العرض`;
-  else explain = picked.map(id => E.SUBJ[id].short + ' ' + fmt(E.SUBJ[id].custom ? E.SUBJ[id].price : id === 'g3a' ? App.st.settings.prices.project : App.st.settings.prices.single)).join(' + ') + ' ج · كل مادة بتتحسب لوحدها';
+  else explain = picked.map(id => E.SUBJ[id].short + ' ' + fmt(E.SUBJ[id].price)).join(' + ') + ' ج · كل مادة بتتحسب لوحدها';
   $('#sf-price').innerHTML = `<div class="row between"><span class="sm" style="color:var(--on-ink-muted)">الاشتراك الشهري (كل ٤ حصص)</span>${m.offer ? `<span class="chip" style="background:var(--accent);color:var(--ink)">${m.offer}</span>` : ''}</div>
     <div class="row" style="align-items:baseline;gap:10px"><span class="money-big">${fmt(m.total)} ج</span>${m.offer ? `<span class="old">${fmt(m.base)} ج</span>` : ''}</div>
     <div class="sm" style="color:var(--on-ink-muted);line-height:1.6">${explain}</div>`;

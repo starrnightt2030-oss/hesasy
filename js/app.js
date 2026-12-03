@@ -6,13 +6,22 @@ function migrate(s) {
   if (!s || typeof s !== 'object') return d;
   const out = Object.assign({}, d, s);
   out.settings = Object.assign({}, d.settings, s.settings || {});
-  ['prices', 'reminders', 'privacy', 'backup'].forEach(k => { out.settings[k] = Object.assign({}, d.settings[k], (s.settings || {})[k] || {}); });
+  ['reminders', 'privacy', 'backup'].forEach(k => { out.settings[k] = Object.assign({}, d.settings[k], (s.settings || {})[k] || {}); });
   if (!Array.isArray(out.settings.terms) || !out.settings.terms.length) out.settings.terms = d.settings.terms;
   if (!Array.isArray(out.settings.holidays)) out.settings.holidays = [];
   ['groups', 'students', 'makeups', 'payments', 'projectItems', 'questions', 'attLog', 'history'].forEach(k => { if (!Array.isArray(out[k])) out[k] = []; });
   ['overrides', 'attendance', 'projectPays', 'qgrades'].forEach(k => { if (!out[k] || typeof out[k] !== 'object') out[k] = {}; });
   out.students.forEach(st => { st.enrollments = st.enrollments || []; st.enrollments.forEach(e => { if (!e.groupHist) e.groupHist = [{ from: e.startDate, groupId: e.groupId }]; }); });
   out.groups.forEach(g => { if (!g.schedule) g.schedule = [{ from: '2000-01-01', day: g.day, time: g.time }]; });
+  // المواد بقت بيحددها المدرس: نسخة قديمة فيها بيانات → موادها وأسعارها وعروضها بتتحول لمواد عادية تقدر تعدّلها أو تمسحها
+  if (!(s.settings && s.settings.subjectsV2)) {
+    const used = out.groups.length || out.students.length;
+    const L = used ? E.legacySubjects(s.settings || {}) : { subjects: [], bundles: [] };
+    out.settings.subjects = L.subjects; out.settings.bundles = L.bundles; out.settings.subjectsV2 = true;
+    delete out.settings.customSubjects;
+  }
+  if (!Array.isArray(out.settings.subjects)) out.settings.subjects = [];
+  if (!Array.isArray(out.settings.bundles)) out.settings.bundles = [];
   return out;
 }
 window.migrate = migrate;

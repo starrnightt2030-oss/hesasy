@@ -1,7 +1,7 @@
 /* حصصي — مشروع التخرج: تقييم الأسئلة، الغياب والخصم، وتقارير الطالب والمستحقات */
 'use strict';
 
-const g3Groups = () => App.st.groups.filter(g => g.subjectId === 'g3a');
+const g3Groups = () => App.st.groups.filter(g => E.isProject(g.subjectId));
 const gShort = g => g ? (g.name || (E.DAY_NAMES[E.currentSchedule(g).day] + ' ' + E.fmtTime(E.currentSchedule(g).time))) : '—';
 /* الأرقام السالبة جوه نص عربي: علامة السالب تفضل على الشمال (−15 مش 15−) */
 const neg = v => `<bdi dir="ltr">−${v}</bdi>`;
@@ -26,7 +26,7 @@ ACT.projGroup = el => { App.ui.projGroup = el.dataset.g || ''; render(); };
 const inGroup = gid => !App.ui.projGroup || App.ui.projGroup === gid;
 function projHeader(title, stats, printAct) {
   const g3 = g3Groups();
-  const n3 = App.st.students.filter(s => s.grade === 3 && s.status !== 'withdrawn').length;
+  const n3 = App.st.students.filter(s => hasProject(s) && s.status !== 'withdrawn').length;
   return `<header class="hero-head flat green">
     <div class="topbar"><div class="stack"><h1 style="font-size:22px">${title}</h1><span class="sub" style="color:#BFE3CF">الصف الثالث · ${n3} طالب في ${g3.length} ${g3.length === 1 ? 'مجموعة' : 'مجموعات'}</span></div>
       <div class="head-actions">${printAct ? `<button class="icon-btn" data-act="report" data-r="${printAct}" aria-label="طباعة">${ic('print', 20)}</button>` : ''}</div></div>
@@ -394,7 +394,7 @@ Print.student = o => {
     <h2>سجل الحضور والغياب</h2>
     ${att.map(r => `<h3>${esc(E.SUBJ[r.e.subjectId].name)} — حضر ${r.p} · غاب ${r.a}${r.marks.length - r.p - r.a ? ' · متسجلش ' + (r.marks.length - r.p - r.a) : ''}</h3>
       <table><tbody>${(() => { const rows = []; for (let i = 0; i < r.marks.length; i += 4) rows.push(r.marks.slice(i, i + 4)); return rows.map((ch, k) => `<tr>${td('<b>الشهر ' + (k + 1) + '</b>')}${[0, 1, 2, 3].map(j => ch[j] ? td(`${mkR(ch[j].v === 'p' ? 'p' : ch[j].v === 'a' ? 'a' : 'none')} <span class="n muted">${E.fmtShort(ch[j].o.date)}</span>`) : td('')).join('')}</tr>`).join(''); })() || '<tr><td>لسه مفيش حصص</td></tr>'}</tbody></table>`).join('')}`;
-  if (s.grade === 3) {
+  if (hasProject(s)) {
     const cy = E.projectCycles(st, s), qs = E.studentQuestions(st, s), tot = cy.reduce((a, c) => a + c.deduction, 0);
     html += `<h2>مشروع التخرج — خصم الغياب</h2><table><thead><tr><th>الشهر</th><th>الحصص</th><th class="c">غاب</th><th>الخصم</th></tr></thead><tbody>
       ${cy.map(c => `<tr>${td('الشهر ' + c.n + (c.complete ? '' : ' (جاري)'))}${td(c.items.map(x => mkR(x.mark)).join(' '))}${td(c.abs, 'c')}${td(c.forgiven ? '<span class="tag b">سماح</span>' : c.deduction ? '<span class="red">' + neg(c.deduction) + '</span>' : '—')}</tr>`).join('') || '<tr><td colspan="4">مفيش</td></tr>'}</tbody>
@@ -403,7 +403,7 @@ Print.student = o => {
       ${qs.map(({ q, res: x }) => `<tr>${td(esc(q.name))}${td(E.fmtShort(q.due), 'n')}${td(x ? E.fmtShort(x.date) : '<span class="tag r">لسه</span>', 'n')}${td(x ? (x.late ? `<span class="amber">${x.late} يوم ${neg(x.pct + '٪')}</span>` : '<span class="green">في الميعاد</span>') : '')}${td(x ? num(x.raw) + ' / ' + x.max : '', 'c n')}${td(x ? '<b>' + num(x.final) + '</b>' : '', 'c n')}</tr>`).join('') || '<tr><td colspan="6">مفيش أسئلة</td></tr>'}</tbody>
       ${qs.some(x => x.res) ? `<tfoot><tr>${td('الإجمالي')}${td('')}${td('')}${td('')}${td(num(qs.reduce((a, x) => a + (x.res ? x.res.raw : 0), 0)), 'c n')}${td(num(qs.reduce((a, x) => a + (x.res ? x.res.final : 0), 0)) + ' / ' + qs.reduce((a, x) => a + (x.res ? x.res.max : 0), 0), 'c n')}</tr></tfoot>` : ''}</table>`;
   }
-  if (s.grade === 3) html += projGradesTable(st, s);
+  if (hasProject(s)) html += projGradesTable(st, s);
   html += `<div class="sign"><span>توقيع ولي الأمر</span><span>توقيع المدرس</span></div>`;
   doPrint('تقرير الطالب: ' + s.name, E.GRADES[s.grade] + (s.phone ? ' · ولي الأمر ' + s.phone : '') + (s.status === 'withdrawn' ? ' · منسحب' : ''), html);
 };

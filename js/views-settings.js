@@ -3,7 +3,7 @@
 
 Views.settings = () => {
   const st = App.st, S = st.settings, sec = App.sec || {};
-  const P = S.prices, R = S.reminders;
+  const R = S.reminders;
   const folder = App.ui.folderInfo;
   const notif = window.IS_NATIVE ? (App.ui.nativeNotif || 'default') : 'Notification' in window ? Notification.permission : 'unsupported';
   const sw = (id, on, label, hint) => `<div class="set-row"><span class="stack"><span class="b">${label}</span>${hint ? `<span class="small muted">${hint}</span>` : ''}</span><button class="switch" role="switch" aria-checked="${!!on}" aria-label="${label}" data-act="${id}"></button></div>`;
@@ -20,21 +20,28 @@ Views.settings = () => {
         <div class="banner blue">${ic('info', 18)}<span>الاسم والأيقونة والألوان اللي هنا بتظهر جوه التطبيق. أيقونة التطبيق المثبت على الشاشة الرئيسية هي أيقونة "حصصي" الرسمية.</span></div>
       </div></section>
 
-    <section style="display:flex;flex-direction:column;gap:8px"><h2 class="label-sm">الأسعار والعروض</h2>
-      <div class="card tight">${[['single', 'سعر المادة الواحدة', 'الصف الأول والثاني'], ['g1Bundle', 'عرض الصف الأول', 'المادتين مع بعض'], ['g2Bundle', 'عرض الصف الثاني', 'الأربع مواد مع بعض'], ['project', 'مشروع التخرج', 'الصف الثالث · في الشهر']].map(([k, n, h]) => `
-        <label class="set-row"><span class="stack"><span class="b">${n}</span><span class="small muted">${h}</span></span>
-          <span class="row" style="gap:6px"><input class="input sm num" type="number" inputmode="numeric" value="${P[k]}" data-change="setPrice" data-k="${k}" style="width:84px;text-align:center;font-weight:700"><span class="sm muted">ج</span></span></label>`).join('')}</div>
-      <div class="small muted" style="padding:0 4px">تغيير السعر بيأثر على كل الحسابات (القديمة والجديدة).</div></section>
-
-    <section style="display:flex;flex-direction:column;gap:8px"><h2 class="label-sm">المواد</h2>
-      <div class="card tight">${[1, 2, 3].map(gr => `<div class="label-sm" style="padding:10px 0 2px">${E.GRADES[gr]}</div>${E.SUBJECTS.filter(x => x.grade === gr).map(x => {
+    <section id="set-subjects" style="display:flex;flex-direction:column;gap:8px"><h2 class="label-sm">المواد وأسعارها</h2>
+      ${E.SUBJECTS.length ? `<div class="card tight">${[1, 2, 3].filter(gr => E.SUBJECTS.some(x => x.grade === gr)).map(gr => `<div class="label-sm" style="padding:10px 0 2px">${E.GRADES[gr]}</div>${E.SUBJECTS.filter(x => x.grade === gr).map(x => {
         const ng = st.groups.filter(g => g.subjectId === x.id).length;
-        return x.custom
-          ? `<button class="list-row tap" data-act="editSubject" data-id="${x.id}" style="width:100%;text-align:right"><span class="sub-ic g${gr}">${ic('book', 16)}</span><span class="grow stack" style="gap:1px"><span class="b">${esc(x.name)}</span><span class="small muted">مادة مضافة · ${ng} ${ng === 1 ? 'مجموعة' : 'مجموعات'}</span></span><b class="num">${money(x.price)}</b>${ic('edit', 16)}</button>`
-          : `<div class="list-row"><span class="sub-ic g${gr}">${ic('book', 16)}</span><span class="grow stack" style="gap:1px"><span class="b">${esc(x.name)}</span><span class="small muted">${ng} ${ng === 1 ? 'مجموعة' : 'مجموعات'} · السعر من "الأسعار والعروض"</span></span></div>`;
-      }).join('')}`).join('')}</div>
-      <button class="btn soft" data-act="editSubject">${ic('plus', 18)} إضافة مادة جديدة</button>
-      <div class="small muted" style="padding:0 4px">المادة الجديدة ليها سعر شهري خاص بيها (كل ٤ حصص) ومش بتدخل في العروض. بعد ما تضيفها اعملها مجموعة من "المجموعات".</div></section>
+        const ns = st.students.filter(s2 => s2.enrollments.some(e => e.subjectId === x.id && !e.endDate)).length;
+        return `<button class="list-row tap" data-act="editSubject" data-id="${x.id}" style="width:100%;text-align:right"><span class="sub-ic g${gr}">${ic(x.project ? 'box' : 'book', 16)}</span>
+          <span class="grow stack" style="gap:1px;min-width:0"><span class="b ellipsis">${esc(x.name)}</span><span class="small muted">${ng} ${ng === 1 ? 'مجموعة' : 'مجموعات'} · ${ns} طالب${x.project ? ' · مشروع تخرج' : ''}</span></span>
+          <b class="num">${money(x.price)}</b>${ic('edit', 16)}</button>`;
+      }).join('')}`).join('')}</div>`
+      : `<div class="card empty" style="padding:20px"><span class="ic">${ic('book', 28)}</span><h3>لسه مفيش مواد</h3><span class="sm">ابدأ بإضافة المواد اللي بتدرّسها وسعر كل مادة في الشهر (كل ٤ حصص)</span></div>`}
+      <button class="btn ${E.SUBJECTS.length ? 'soft' : 'accent'}" data-act="editSubject">${ic('plus', 18)} إضافة مادة</button>
+      <div class="small muted" style="padding:0 4px">السعر = اشتراك الشهر (كل ٤ حصص). تغيير السعر بيأثر على كل حسابات المادة (القديمة والجديدة).</div></section>
+
+    <section style="display:flex;flex-direction:column;gap:8px"><h2 class="label-sm">العروض</h2>
+      ${(S.bundles || []).length ? `<div class="card tight">${S.bundles.map(b => {
+        const subs = b.subjectIds.filter(id => E.SUBJ[id]);
+        const base = subs.reduce((a, id) => a + E.SUBJ[id].price, 0);
+        return `<button class="list-row tap" data-act="editBundle" data-id="${b.id}" style="width:100%;text-align:right"><span class="sub-ic g2">${ic('layers', 16)}</span>
+          <span class="grow stack" style="gap:1px;min-width:0"><span class="b ellipsis">${esc(b.name)}</span><span class="small muted ellipsis">${subs.map(id => esc(E.SUBJ[id].short)).join(' + ') || 'مفيش مواد'}${base > b.price ? ' · بدل ' + money(base) : ''}</span></span>
+          <b class="num">${money(b.price)}</b>${ic('edit', 16)}</button>`;
+      }).join('')}</div>` : ''}
+      ${E.SUBJECTS.length > 1 ? `<button class="btn soft" data-act="editBundle">${ic('plus', 18)} إضافة عرض</button>` : ''}
+      <div class="small muted" style="padding:0 4px">العرض = مجموعة مواد بسعر واحد. الطالب اللي مشترك في كل مواد العرض بيتحسب عليه سعر العرض في مطالبة واحدة كل شهر.</div></section>
 
     <section style="display:flex;flex-direction:column;gap:8px"><h2 class="label-sm">قواعد مشروع التخرج</h2>
       <div class="card tight">
@@ -144,7 +151,6 @@ ACT.setIconImg = async () => {
   };
   img.src = URL.createObjectURL(f);
 };
-ACT.setPrice = el => { const v = Math.round(+el.value); if (!(v >= 0)) return; commit(st => { st.settings.prices[el.dataset.k] = v; }, 'السعر اتعدل'); };
 ACT.setProj = el => {
   const v = +el.value; if (!(v >= 0)) return;
   commit(st => {
@@ -392,7 +398,7 @@ ACT.resetApp = async () => {
   if (r.wipeBackups) await Backup.clearAll();
   const keep = App.st.settings;
   App.st = E.defaultState();
-  App.st.settings.appName = keep.appName; App.st.settings.iconId = keep.iconId; App.st.settings.iconData = keep.iconData; App.st.settings.accent = keep.accent; App.st.settings.prices = keep.prices;
+  App.st.settings.appName = keep.appName; App.st.settings.iconId = keep.iconId; App.st.settings.iconData = keep.iconData; App.st.settings.accent = keep.accent; App.st.settings.subjects = keep.subjects; App.st.settings.bundles = keep.bundles; App.st.settings.subjectsV2 = true;
   App.st.settings.backup.lastAuto = r.wipeBackups ? null : E.today();
   App.ui = {};
   recompute(); Store.save(App.st); await Store.flush();
@@ -415,39 +421,96 @@ ACT.audit = () => {
     <button class="btn ghost" data-close>تمام</button>`);
 };
 
-/* إضافة / تعديل مادة إضافية */
+/* إضافة / تعديل مادة */
 ACT.editSubject = el => {
-  const st = App.st, list = st.settings.customSubjects || [];
+  const st = App.st, list = st.settings.subjects || [];
   const c = el.dataset.id ? list.find(x => x.id === el.dataset.id) : null;
-  const used = c ? st.groups.some(g => g.subjectId === c.id) || st.students.some(s => s.enrollments.some(e => e.subjectId === c.id)) : false;
+  const groups = c ? st.groups.filter(g => g.subjectId === c.id) : [];
+  const enr = c ? st.students.filter(s => s.enrollments.some(e => e.subjectId === c.id)) : [];
+  const used = groups.length || enr.length;
   const sh = sheet(`<h2>${c ? 'تعديل المادة' : 'مادة جديدة'}</h2>
-    <label class="field">اسم المادة<input class="input" id="cs-n" value="${esc(c ? c.name : '')}" placeholder="مثلاً: رسم فني" autofocus></label>
+    <label class="field">اسم المادة<input class="input" id="cs-n" value="${esc(c ? c.name : '')}" placeholder="مثلاً: رياضيات" autofocus></label>
     <div class="grid2">
+      <label class="field">السعر في الشهر<input class="input num" type="number" inputmode="numeric" id="cs-p" value="${c ? c.price : ''}" placeholder="مثلاً 250" style="font-weight:700"></label>
       <label class="field">اسم مختصر<input class="input" id="cs-s" value="${esc(c ? c.short || '' : '')}" placeholder="يظهر في الجدول"></label>
-      <label class="field">السعر الشهري<input class="input num" type="number" inputmode="numeric" id="cs-p" value="${c ? c.price : st.settings.prices.single}" style="font-weight:700"></label>
     </div>
     <div class="field">الصف<div class="seg" id="cs-g">${[1, 2, 3].map(g => `<button type="button" data-g="${g}" class="${(c ? +c.grade : 1) === g ? 'on' : ''}" ${used ? 'disabled' : ''}>${['', 'الأول', 'الثاني', 'الثالث'][g]}</button>`).join('')}</div>
       <span class="hint">${used ? 'الصف مش بيتغير بعد ما المادة يبقى ليها مجموعات أو طلاب' : 'المادة هتظهر لطلاب الصف ده لما تضيفهم'}</span></div>
+    <label class="row check-card" style="flex-direction:row;padding:12px;cursor:pointer;gap:10px"><input type="checkbox" id="cs-pj" ${c && c.project ? 'checked' : ''} style="width:22px;height:22px;accent-color:var(--green)"><span class="grow stack" style="gap:2px"><span class="b sm">مادة مشروع تخرج</span><span class="small muted">بيظهرلها تاب "المشروع": المستلزمات، تقييم الأسئلة، والدرجات من ١٠٠</span></span></label>
     ${c && used ? `<div class="banner amber">${ic('info', 18)}<span>تغيير السعر بيأثر على كل حسابات المادة دي (القديمة والجديدة).</span></div>` : ''}
-    <div class="grid2">${c ? `<button class="btn danger-ghost" id="cs-del">${ic('trash', 18)} حذف</button>` : '<button class="btn ghost" data-close>رجوع</button>'}<button class="btn" id="cs-ok">${ic('check', 18)} حفظ</button></div>`);
+    <div class="grid2">${c ? `<button class="btn danger-ghost" id="cs-del">${ic('trash', 18)} حذف المادة</button>` : '<button class="btn ghost" data-close>رجوع</button>'}<button class="btn" id="cs-ok">${ic('check', 18)} حفظ</button></div>`);
   let grade = c ? +c.grade : 1;
   $('#cs-g', sh.el).onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; grade = +b.dataset.g; $$('#cs-g button', sh.el).forEach(x => x.classList.toggle('on', x === b)); };
   $('#cs-ok', sh.el).onclick = () => {
-    const name = $('#cs-n', sh.el).value.trim().replace(/\s+/g, ' '), short = $('#cs-s', sh.el).value.trim(), price = Math.round(+$('#cs-p', sh.el).value);
+    const name = $('#cs-n', sh.el).value.trim().replace(/\s+/g, ' '), short = $('#cs-s', sh.el).value.trim(), pv = $('#cs-p', sh.el).value, price = Math.round(+pv), project = $('#cs-pj', sh.el).checked;
     if (!name) return toast('اكتب اسم المادة', { type: 'err', sound: 'err' });
-    if (!(price >= 0) || $('#cs-p', sh.el).value === '') return toast('اكتب سعر المادة', { type: 'err', sound: 'err' });
-    if (E.SUBJECTS.some(x => x.name === name && (!c || x.id !== c.id))) return toast('فيه مادة بنفس الاسم', { type: 'err', sound: 'err' });
+    if (pv === '' || !(price >= 0)) return toast('اكتب سعر المادة في الشهر', { type: 'err', sound: 'err' });
+    if (list.some(x => x.name === name && (!c || x.id !== c.id))) return toast('فيه مادة بنفس الاسم', { type: 'err', sound: 'err' });
     sh.close();
     commit(S => {
-      S.settings.customSubjects = S.settings.customSubjects || [];
-      if (c) Object.assign(S.settings.customSubjects.find(x => x.id === c.id), { name, short: short || name.split(' ')[0], price, grade });
-      else S.settings.customSubjects.push({ id: 'cs' + E.uid(S), name, short: short || name.split(' ')[0], price, grade, created: E.today() });
-    }, c ? 'المادة اتعدلت' : 'المادة اتضافت — اعملها مجموعة من "المجموعات"', { ms: 4500 });
+      const data = { name, short: short || name.split(' ')[0], price, grade, project };
+      if (c) Object.assign(S.settings.subjects.find(x => x.id === c.id), data);
+      else S.settings.subjects.push(Object.assign({ id: 'sb' + E.uid(S), created: E.today() }, data));
+    }, c ? 'المادة اتعدلت' : 'المادة اتضافت — اعملها مجموعة (اليوم والساعة) من "المجموعات"', { ms: 4500 });
   };
   if (c) $('#cs-del', sh.el).onclick = async () => {
-    if (used) return toast('المادة دي ليها مجموعات أو طلاب — امسحهم الأول', { type: 'err', sound: 'err', ms: 4500 });
     sh.close();
-    if (!(await confirmBox({ title: 'حذف المادة؟', text: esc(c.name), ok: 'حذف', danger: true, icon: 'trash' }))) return;
-    commit(S => { S.settings.customSubjects = S.settings.customSubjects.filter(x => x.id !== c.id); }, 'المادة اتحذفت', { type: 'warn' });
+    const active = enr.filter(s => s.enrollments.some(e => e.subjectId === c.id && !e.endDate));
+    const bundles = (st.settings.bundles || []).filter(b => b.subjectIds.includes(c.id));
+    const text = used ? `هيتمسح مع المادة:<br>• <b>${groups.length}</b> ${groups.length === 1 ? 'مجموعة' : 'مجموعات'} بمواعيدها وحصصها التعويضية<br>• اشتراك <b>${enr.length}</b> طالب في المادة دي (حصصها وحسابها)${bundles.length ? '<br>• ' + bundles.map(b => '«' + esc(b.name) + '»').join('، ') + ' هيتمسح (المواد الباقية فيه هترجع لسعرها العادي — تقدر تعمل عرض جديد ليها)' : ''}<br><br>الطلاب نفسهم ودفعاتهم مش هيتمسحوا — الفلوس اللي دفعوها للمادة دي هتظهر رصيد ليهم.${active.length ? `<br><b style="color:var(--red)">${active.length} طالب لسه مشتركين فيها دلوقتي.</b>` : ''}` : 'المادة مش مستخدمة في أي مجموعة.' + (bundles.length ? '<br>' + bundles.map(b => '«' + esc(b.name) + '»').join('، ') + ' هيتمسح معاها.' : '');
+    const ok = used ? await askAdmin('حذف مادة ' + c.name, { text, danger: true, ok: 'حذف المادة' }) : await confirmBox({ title: 'حذف ' + esc(c.name) + '؟', text, ok: 'حذف', danger: true, icon: 'trash' });
+    if (!ok) return;
+    if (used) await Backup.add(App.st, 'قبل حذف مادة ' + c.name).catch(() => {});
+    const gids = new Set(groups.map(g => g.id));
+    commit(S => {
+      S.settings.subjects = S.settings.subjects.filter(x => x.id !== c.id);
+      // العرض اللي فيه المادة دي بيتمسح (سعره كان محسوب على المواد كلها) — تقدر تعمل عرض جديد للمواد الباقية
+      S.settings.bundles = (S.settings.bundles || []).filter(b => !b.subjectIds.includes(c.id));
+      S.groups = S.groups.filter(g => !gids.has(g.id));
+      S.makeups = (S.makeups || []).filter(m => !gids.has(m.groupId));
+      Object.keys(S.attendance).forEach(k => { if (gids.has(k.split('@')[0])) delete S.attendance[k]; });
+      Object.keys(S.overrides || {}).forEach(k => { if (gids.has(k.split('@')[0])) delete S.overrides[k]; });
+      (S.questions || []).forEach(q => { if (q.groupIds) q.groupIds = q.groupIds.filter(id => !gids.has(id)); });
+      (S.projectItems || []).forEach(q => { if (q.groupIds) q.groupIds = q.groupIds.filter(id => !gids.has(id)); });
+      S.students.forEach(s => {
+        if (!s.enrollments.some(e => e.subjectId === c.id)) return;
+        s.enrollments = s.enrollments.filter(e => e.subjectId !== c.id);
+        if (typeof logEvent === 'function') logEvent(S, s.id, 'withdraw', 'اتمسحت مادة ' + c.name + ' من التطبيق (ومعاها اشتراكه فيها)');
+        if (!s.enrollments.some(e => !e.endDate)) s.status = s.enrollments.length ? 'withdrawn' : s.status;
+      });
+    }, 'المادة اتمسحت' + (used ? ' بمجموعاتها' : ''), { type: 'warn', ms: 4500 });
+  };
+};
+
+/* إضافة / تعديل عرض (مجموعة مواد بسعر واحد) */
+ACT.editBundle = el => {
+  const st = App.st, list = st.settings.bundles || [];
+  const b = el.dataset.id ? list.find(x => x.id === el.dataset.id) : null;
+  const sh = sheet(`<h2>${b ? 'تعديل العرض' : 'عرض جديد'}</h2>
+    <label class="field">اسم العرض<input class="input" id="bd-n" value="${esc(b ? b.name : '')}" placeholder="مثلاً: عرض الصف الثاني" autofocus></label>
+    <div class="field">مواد العرض<div style="display:flex;flex-direction:column;gap:6px">${[1, 2, 3].filter(gr => E.SUBJECTS.some(x => x.grade === gr)).map(gr => `<div class="small muted b">${E.GRADES[gr]}</div>${E.SUBJECTS.filter(x => x.grade === gr).map(x => `<label class="row check-card" style="flex-direction:row;padding:10px 12px;cursor:pointer;gap:10px"><input type="checkbox" value="${x.id}" ${b && b.subjectIds.includes(x.id) ? 'checked' : ''} style="width:22px;height:22px;accent-color:var(--green)"><span class="grow">${esc(x.name)}</span><span class="small muted num">${money(x.price)}</span></label>`).join('')}`).join('')}</div></div>
+    <label class="field">سعر العرض في الشهر<input class="input num" type="number" inputmode="numeric" id="bd-p" value="${b ? b.price : ''}" style="font-weight:700;font-size:20px"></label>
+    <label class="row check-card" style="flex-direction:row;padding:12px;cursor:pointer;gap:10px"><input type="checkbox" id="bd-one" ${!b || b.oneBill !== false ? 'checked' : ''} style="width:22px;height:22px;accent-color:var(--green)"><span class="grow stack" style="gap:2px"><span class="b sm">مطالبة واحدة بسعر العرض كل شهر</span><span class="small muted">أول ما أي مادة تبدأ شهرها الجديد، سعر العرض كله بيتطلب مرة واحدة. لو شلتها، كل مادة بتتطلب بنصيبها لما شهرها يبدأ.</span></span></label>
+    <div id="bd-prev" class="small muted"></div>
+    <div class="grid2">${b ? `<button class="btn danger-ghost" id="bd-del">${ic('trash', 18)} حذف العرض</button>` : '<button class="btn ghost" data-close>رجوع</button>'}<button class="btn" id="bd-ok">${ic('check', 18)} حفظ</button></div>`);
+  const ids = () => $$('input[type=checkbox]:checked', sh.el).map(x => x.value);
+  const prev = () => { const I = ids(), base = I.reduce((a, id) => a + E.SUBJ[id].price, 0), p = +$('#bd-p', sh.el).value || 0; $('#bd-prev', sh.el).innerHTML = I.length > 1 ? `${I.length} مواد · سعرهم من غير عرض ${money(base)}${p ? (p < base ? ` · <b style="color:var(--green-text)">توفير ${money(base - p)}</b>` : '') : ''}` : 'اختار مادتين على الأقل'; };
+  sh.el.addEventListener('input', prev); sh.el.addEventListener('change', prev); prev();
+  $('#bd-ok', sh.el).onclick = () => {
+    const name = $('#bd-n', sh.el).value.trim(), I = ids(), pv = $('#bd-p', sh.el).value, price = Math.round(+pv), oneBill = $('#bd-one', sh.el).checked;
+    if (!name) return toast('اكتب اسم العرض', { type: 'err', sound: 'err' });
+    if (I.length < 2) return toast('اختار مادتين على الأقل', { type: 'err', sound: 'err' });
+    if (pv === '' || !(price >= 0)) return toast('اكتب سعر العرض', { type: 'err', sound: 'err' });
+    sh.close();
+    commit(S => {
+      S.settings.bundles = S.settings.bundles || [];
+      if (b) Object.assign(S.settings.bundles.find(x => x.id === b.id), { name, subjectIds: I, price, oneBill });
+      else S.settings.bundles.push({ id: 'bd' + E.uid(S), name, subjectIds: I, price, oneBill });
+    }, b ? 'العرض اتعدل — الحسابات اتعادت' : 'العرض اتضاف');
+  };
+  if (b) $('#bd-del', sh.el).onclick = async () => {
+    sh.close();
+    if (!(await confirmBox({ title: 'حذف العرض؟', text: 'الطلاب اللي عليه هيتحسبوا بسعر كل مادة لوحدها (في كل الحسابات القديمة والجديدة).', ok: 'حذف', danger: true, icon: 'trash' }))) return;
+    commit(S => { S.settings.bundles = S.settings.bundles.filter(x => x.id !== b.id); }, 'العرض اتحذف', { type: 'warn' });
   };
 };
