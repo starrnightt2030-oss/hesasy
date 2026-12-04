@@ -661,3 +661,20 @@ h1, h2, h3, .brand-name, .money-big, .num { letter-spacing: -.2px; }
 .log-ic.blue { background: var(--blue-soft); color: var(--blue); } .log-ic.violet { background: var(--violet-soft); color: var(--violet); } .log-ic.amber { background: var(--accent-soft); color: var(--accent-text); }
 .tabbar { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .tabbar a[hidden] { display: none; }
+
+/* ---------- v2.9: التحصيل بالطالب ---------- */
+.dues-sum { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dues-sum > div { display: flex; flex-direction: column; gap: 2px; padding: 12px; border-radius: 18px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.10); }
+.dues-sum span { font-size: 12px; color: var(--on-ink-muted); font-weight: 600; }
+.dues-sum b { font-size: 24px; font-weight: 800; color: #FFB86B; line-height: 1.2; }
+.dues-sum b small { font-size: 13px; font-weight: 600; }
+.dues-sum .bad b { color: #FFA3A3; }
+.dues-sum em { font-style: normal; font-size: 12px; color: var(--on-ink-muted); }
+.due-list { display: flex; flex-direction: column; overflow: hidden; }
+.due-row { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-inline-start: 4px solid transparent; }
+.due-row + .due-row { border-top: 1px solid var(--line-2); }
+.due-row.tone-many { background: #FEF3F2; border-inline-start-color: #DC2626; }
+.due-row.tone-one { background: #FFFBEA; border-inline-start-color: #EAB308; }
+.due-row[hidden] { display: none; }
+.pos-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 700; padding: 3px 8px; border-radius: 9px; background: #fff; border: 1px solid var(--line); color: var(--ink); }
+.pos-chip .cy-tag { background: var(--cy); }

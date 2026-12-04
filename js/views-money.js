@@ -10,74 +10,106 @@ function periodOf(mode, monthDate) {
   return tm ? { from: tm.start, to: tm.end, label: tm.name } : { from: E.monthStart(t), to: E.monthEnd(t), label: 'الشهر' };
 }
 
-/* ---------- التحصيل ---------- */
+/* ---------- التحصيل: بالطالب وعدد الحصص (كل ٤ حصص = شهر) — مش بشهور السنة ---------- */
+function duesRows() {
+  const st = App.st, C = App.C;
+  return st.students.map(s => {
+    const L = C.ledgers.get(s.id);
+    if (!L || L.due <= 0) return null;
+    const unpaid = L.bills.filter(b => b.due > 0);
+    const ens = s.enrollments.filter(e => !e.endDate || unpaid.some(b => b.parts.some(c => c.enrollmentId === e.id)));
+    const pos = ens.map(e => ({ e, M: E.monthStatus(st, s, e, L) }));
+    const ended = unpaid.some(b => b.latest && b.held >= 4);       // خلص حصص شهره ومدفعوش
+    const tone = unpaid.length >= 2 || L.late > 0 ? 'many' : 'one';
+    return { s, L, unpaid, pos, tone, part: unpaid.some(b => b.paid > 0), ended };
+  }).filter(Boolean);
+}
 Views.dues = () => {
   const st = App.st, C = App.C;
-  const mode = App.ui.duesMode || 'month';
-  const md = App.ui.duesMonth || E.today();
-  const P = periodOf(mode, md);
-  const sum = E.periodSummary(st, C, P.from, P.to);
+  const view = App.ui.duesView || 'students';
+  const f = App.ui.duesF || 'all';
   const gf = App.ui.duesGrade || 0;
-  const open = App.ui.openGroup;
-  const cards = st.groups
-    .filter(g => !gf || E.SUBJ[g.subjectId].grade === gf)
-    .map(g => ({ g, d: E.groupDues(st, C, g.id, P.from, P.to) }))
-    .filter(x => x.d.due > 0 || x.d.owed > 0)
-    .sort((a, b) => (b.g.id === open) - (a.g.id === open) || b.d.owed - a.d.owed);
-  const terms = st.settings.terms || [];
+  const q = (App.ui.duesQ || '').trim();
+  const all = duesRows();
+  const inGrade = r => !gf || r.s.grade === gf;
+  const base = all.filter(inGrade);
+  const list = base.filter(r => (f === 'all' || (f === 'many' && r.tone === 'many') || (f === 'one' && r.tone === 'one') || (f === 'part' && r.part) || (f === 'ended' && r.ended)))
+    .sort((a, b) => (b.tone === 'many') - (a.tone === 'many') || b.L.due - a.L.due);
+  const totalDue = base.reduce((a, r) => a + r.L.due, 0);
+  const lateDue = base.filter(r => r.tone === 'many').reduce((a, r) => a + r.L.due, 0);
+  const t = E.today();
+  const todayCash = st.payments.filter(p => p.date === t && p.kind !== 'discount').reduce((a, p) => a + (+p.amount || 0), 0);
+  const active = st.students.filter(s => s.status !== 'withdrawn' && s.enrollments.some(e => !e.endDate) && inGrade({ s })).length;
+  const clear = active - base.filter(r => r.s.status !== 'withdrawn').length;
+  const n = k => base.filter(r => k === 'many' ? r.tone === 'many' : k === 'one' ? r.tone === 'one' : k === 'part' ? r.part : r.ended).length;
+  const grades = [1, 2, 3].filter(g => st.students.some(s => s.grade === g));
+
+  const row = r => {
+    const s = r.s;
+    return `<div class="due-row tone-${r.tone === 'many' ? 'many' : 'one'}" data-name="${esc(s.name)}" ${q && !s.name.includes(q) ? 'hidden' : ''}>
+      <a class="row tap" href="#/student/${s.id}" style="gap:12px;text-decoration:none;color:inherit;align-items:flex-start">
+        <span class="avatar ${r.tone === 'many' ? 'red' : 'amber'}" style="width:40px;height:40px">${esc(initial(s.name))}</span>
+        <span class="grow stack" style="gap:3px;min-width:0">
+          <span class="row between" style="gap:8px"><span class="b ellipsis">${esc(s.name)}</span><span class="num b" style="color:${r.tone === 'many' ? 'var(--red)' : 'var(--accent-text)'};white-space:nowrap">${money(r.L.due)}</span></span>
+          <span class="small" style="font-weight:700;color:${r.tone === 'many' ? 'var(--red)' : '#8A6400'}">${r.tone === 'many' ? (r.unpaid.length >= 2 ? 'عليه ' + r.unpaid.length + ' شهور' : 'عليه شهر وبدأ اللي بعده') : 'عليه الشهر الحالي'}${r.part ? ' · دفع جزء' : ''}${r.ended ? ' · خلّص حصص شهره' : ''}</span>
+          ${r.unpaid.map(b => `<span class="small muted">• ${esc(E.billShort(b))}: الشهر ${b.cycle} <span class="num">(الحصص ${4 * b.cycle - 3}–${4 * b.cycle})</span> — ${b.paid > 0 ? 'باقي ' + money(b.due) + ' من ' + money(b.amount) : money(b.due)}</span>`).join('')}
+          <span class="row" style="gap:6px;flex-wrap:wrap;margin-top:2px">${r.pos.filter(x => x.M.n).map(x => `<span class="pos-chip cy${(x.M.cycle - 1) % 4}">${esc(E.SUBJ[x.e.subjectId].short)}: حصة ${x.M.pos} من ٤ <span class="cy-tag" style="height:16px;min-width:22px;font-size:10px">ش${x.M.cycle}</span></span>`).join('')}</span>
+        </span></a>
+      <div class="row" style="gap:8px;justify-content:flex-end">
+        ${s.phone ? `<button class="btn sm soft" data-act="waStudent" data-s="${s.id}">${ic('chat', 16)} تذكير</button>` : ''}
+        <button class="btn sm" data-act="pay" data-s="${s.id}">${ic('plus', 16, 2.6)} دفعة</button>
+      </div></div>`;
+  };
+
+  // عرض بالمجموعة: نفس الحساب بالحصص، متجمع لكل مجموعة
+  const groupsHTML = () => {
+    const open = App.ui.openGroup;
+    const cards = st.groups.filter(g => !gf || (E.SUBJ[g.subjectId] || {}).grade === gf)
+      .map(g => ({ g, d: E.groupDues(st, C, g.id) })).filter(x => x.d.owed > 0)
+      .sort((a, b) => (b.g.id === open) - (a.g.id === open) || b.d.owed - a.d.owed);
+    if (!cards.length) return `<div class="card all-good"><span class="task-ic green">${ic('check', 20, 2.6)}</span><span class="sm">كل المجموعات دافعة</span></div>`;
+    return cards.map(({ g, d }) => {
+      const sub = E.SUBJ[g.subjectId], isOpen = open === g.id;
+      const ids = new Set([...d.late, ...d.current].map(r => r.studentId));
+      const rows = all.filter(r => ids.has(r.s.id)).sort((a, b) => (b.tone === 'many') - (a.tone === 'many') || b.L.due - a.L.due);
+      return `<section class="card flush">
+        <button class="tap" data-act="toggleDues" data-g="${g.id}" style="all:unset;display:flex;align-items:center;gap:10px;padding:14px 16px;cursor:pointer;width:100%;box-sizing:border-box" aria-expanded="${isOpen}">
+          <span class="sub-ic g${sub.grade}">${ic('book', 16)}</span>
+          <span class="grow stack" style="gap:2px;min-width:0"><span class="b ellipsis">${esc(sub.name)} · ${esc(E.groupLabel(st, g))}</span>
+            <span class="small muted">${ids.size} عليهم${d.late.length ? ` · <b style="color:var(--red)">${d.late.length} عليهم أكتر من شهر</b>` : ''}</span></span>
+          <span class="num b" style="color:var(--red)">${money(d.owed)}</span>${ic(isOpen ? 'chevUp' : 'chevDown', 18)}</button>
+        ${isOpen ? `<div class="due-list">${rows.map(row).join('')}</div>
+          <div style="padding:0 16px 14px"><button class="btn sm ghost block" data-act="report" data-r="group" data-g="${g.id}">${ic('print', 16)} كشف المجموعة</button></div>` : ''}
+      </section>`;
+    }).join('');
+  };
+
   return `
   <header class="hero-head flat">
     <div class="topbar"><h1 style="font-size:22px">التحصيل</h1>
-      <div class="head-actions">${eyeBtn()}<button class="icon-btn" data-act="report" data-r="collection" aria-label="طباعة تقرير التحصيل">${ic('print', 20)}</button></div></div>
-    <div class="seg dark" role="tablist">
-      <button class="${mode === 'month' ? 'on' : ''}" data-act="duesMode" data-m="month">الشهر</button>
-      ${terms.map(tm => `<button class="${mode === tm.id ? 'on' : ''}" data-act="duesMode" data-m="${tm.id}">${esc(tm.name)}</button>`).join('')}
-      <button class="${mode === 'year' ? 'on' : ''}" data-act="duesMode" data-m="year">السنة</button>
+      <div class="head-actions">${eyeBtn()}<button class="icon-btn" data-act="report" data-r="late" aria-label="طباعة كشف المستحقات">${ic('print', 20)}</button></div></div>
+    <div class="dues-sum">
+      <div><span>عليهم فلوس دلوقتي</span><b class="num">${moneyN(totalDue)}<small> ج</small></b><em>${base.length} طالب</em></div>
+      <div class="bad"><span>عليهم أكتر من شهر</span><b class="num">${moneyN(lateDue)}<small> ج</small></b><em>${n('many')} طالب</em></div>
     </div>
-    ${mode === 'month' ? `<div class="row between"><button class="icon-btn" data-act="duesMonth" data-d="-1" aria-label="الشهر اللي فات">${ic('back', 20)}</button><span class="b" style="font-size:16px">${E.monthLabel(md)}</span><button class="icon-btn" data-act="duesMonth" data-d="1" aria-label="الشهر الجاي">${ic('chev', 20)}</button></div>` : `<div class="sub" style="text-align:center">${E.fmtShort(P.from)} ← ${E.fmtShort(P.to)}</div>`}
-    <div class="grid3">
-      <div class="stack"><span class="small" style="color:var(--on-ink-muted)">المستحق</span><span class="num b" style="font-size:19px">${moneyN(sum.due)}</span></div>
-      <div class="stack"><span class="small" style="color:var(--on-ink-muted)">اتحصّل</span><span class="num b" style="font-size:19px;color:#6EE7A8">${moneyN(sum.paid)}</span></div>
-      <div class="stack"><span class="small" style="color:var(--on-ink-muted)">لسه</span><span class="num b" style="font-size:19px;color:#FFB86B">${moneyN(sum.remaining)}</span></div>
-    </div>
-    <div class="row between small" style="color:var(--on-ink-muted);border-top:1px solid rgba(255,255,255,.1);padding-top:10px"><span>متأخرات من قبل الفترة: <b style="color:#FFA3A3">${money(sum.prior)}</b></span><span>اتقبض: <b style="color:#fff">${money(sum.cash)}</b></span></div>
-    ${sum.cash ? `<div class="row small" style="gap:12px;flex-wrap:wrap;color:var(--on-ink-muted);margin-top:-6px">${Object.entries(E.METHODS).filter(([k]) => sum.byMethod[k]).map(([k, l]) => `<span>${l}: <b style="color:#fff">${money(sum.byMethod[k])}</b></span>`).join('<span>·</span>')}</div>` : ''}
+    <div class="row between small" style="color:var(--on-ink-muted);border-top:1px solid rgba(255,255,255,.1);padding-top:10px">
+      <span>${ic('check', 14)} دافعين لحد شهرهم الحالي: <b style="color:#6EE7A8">${Math.max(0, clear)}</b> من ${active}</span><span>اتقبض النهارده: <b style="color:#fff">${money(todayCash)}</b></span></div>
+    <div class="small" style="color:var(--on-ink-muted);margin-top:-4px">${ic('info', 13)} الحساب بعدد الحصص: كل ٤ حصص للطالب = شهر، من أول حصة ليه</div>
   </header>
   <main class="pad">
     ${dueAlertsHTML()}
-    <div class="chips">${[[0, 'الكل'], [1, 'الصف الأول'], [2, 'الصف الثاني'], [3, 'الصف الثالث']].map(([k, l]) => `<button class="fchip ${gf === k ? 'on' : ''}" data-act="duesGrade" data-g="${k}">${l}</button>`).join('')}</div>
-    ${cards.length ? cards.map(({ g, d }) => {
-      const sub = E.SUBJ[g.subjectId];
-      const isOpen = open === g.id;
-      const row = (r, kind) => {
-        const s = studentById(r.studentId);
-        return `<div class="row" style="padding:10px 16px;gap:12px;${kind === 'late' ? 'background:#FFF8F7' : ''}">
-          <a class="avatar ${kind === 'late' ? 'red' : 'amber'}" href="#/student/${s.id}" style="text-decoration:none;width:38px;height:38px">${esc(initial(s.name))}</a>
-          <a class="grow stack" href="#/student/${s.id}" style="text-decoration:none;color:inherit"><span class="b ellipsis">${esc(s.name)}</span>
-            <span class="small muted">${kind === 'late' ? `متأخر ${money(r.late)}${r.current ? ' + الحالي ' + money(r.current) : ''}` : `دورة ${E.fmtShort(r.items[r.items.length - 1].date)}${r.items.some(c => c.paid > 0) ? ' · دفع جزء' : ''}`}</span></a>
-          <span class="num b" style="color:${kind === 'late' ? 'var(--red)' : 'var(--accent-text)'}">${money(r.total)}</span>
-          <button class="icon-btn light" style="width:38px;height:38px;background:var(--ink);color:#fff" data-act="pay" data-s="${s.id}" aria-label="تسجيل دفعة">${ic('plus', 18, 2.6)}</button>
-          ${s.phone ? `<button class="icon-btn light" style="width:38px;height:38px;background:var(--green-soft);color:var(--green-text)" data-act="waStudent" data-s="${s.id}" aria-label="تذكير ولي الأمر">${ic('chat', 18)}</button>` : ''}</div>`;
-      };
-      return `<section class="card flush" style="${isOpen ? 'box-shadow:var(--shadow)' : ''}">
-        <button class="tap" data-act="toggleDues" data-g="${g.id}" style="all:unset;display:flex;flex-direction:column;gap:10px;padding:16px;cursor:pointer;width:100%;box-sizing:border-box" aria-expanded="${isOpen}">
-          <span class="row between"><span class="row" style="gap:8px;min-width:0"><span class="dot g${sub.grade}"></span><span class="stack" style="min-width:0"><span class="b ellipsis">${esc(sub.name)} · ${esc(E.groupLabel(st, g))}</span><span class="small muted">${E.GRADES[sub.grade]} · ${d.late.length + d.current.length ? (d.late.length + d.current.length) + ' عليهم' : 'كله دفع'}${d.late.length ? ' · ' + d.late.length + ' متأخرين' : ''}</span></span></span>
-            <span class="row" style="gap:6px"><span class="num b" style="color:${d.owed ? 'var(--red)' : 'var(--green)'}">${d.owed ? money(d.owed) : 'مكتملة'}</span>${ic(isOpen ? 'chevUp' : 'chevDown', 18)}</span></span>
-          <span class="row between small"><span style="color:var(--green);font-weight:600">اتحصّل ${money(d.paid)}</span><span class="muted">من ${money(d.due)} في الفترة</span></span>
-          <span class="bar thin green ${d.due ? 'redbg' : ''}"><span style="width:${d.due ? pct(d.paid, d.due) : 100}%"></span></span>
-        </button>
-        ${isOpen ? `
-          ${d.late.length ? `<div class="row" style="padding:10px 16px 4px;gap:8px"><span class="dot" style="background:var(--red);width:8px;height:8px"></span><span class="sm b" style="color:var(--red)">عليهم شهر وبدأوا التاني</span></div>${d.late.map(r => row(r, 'late')).join('')}` : ''}
-          ${d.current.length ? `<div class="row" style="padding:12px 16px 4px;gap:8px"><span class="dot" style="background:var(--accent);width:8px;height:8px"></span><span class="sm b" style="color:var(--accent-text)">عليهم الشهر الحالي</span></div>${d.current.map(r => row(r, 'cur')).join('')}` : ''}
-          ${!d.late.length && !d.current.length ? `<div class="sm" style="padding:12px 16px;color:var(--green);font-weight:600">${ic('check', 16)} كل طلاب المجموعة دافعين</div>` : ''}
-          <div class="grid2" style="padding:12px 16px 16px"><a class="btn sm ghost" href="#/session/${encodeURIComponent((E.occurrences(st, g.id, E.addDays(E.today(), -6), E.today()).pop() || {}).key || '')}" ${E.occurrences(st, g.id, E.addDays(E.today(), -6), E.today()).length ? '' : 'hidden'}>آخر حصة</a>
-            <button class="btn sm" data-act="report" data-r="group" data-g="${g.id}">${ic('print', 16)} كشف المجموعة</button></div>` : ''}
-      </section>`;
-    }).join('') : `<div class="card"><div class="empty"><span class="ic">${ic('wallet', 28)}</span><h3>مفيش مستحقات في الفترة دي</h3><span class="sm">أول ما تضيف طلاب في مجموعات، الحسابات هتظهر هنا لوحدها.</span></div></div>`}
+    <div class="seg" role="tablist"><button class="${view === 'students' ? 'on' : ''}" data-act="duesView" data-v="students">بالطالب</button><button class="${view === 'groups' ? 'on' : ''}" data-act="duesView" data-v="groups">بالمجموعة</button></div>
+    ${grades.length > 1 ? `<div class="chips">${[[0, 'كل الصفوف'], ...grades.map(g => [g, E.GRADES[g]])].map(([k, l]) => `<button class="fchip ${gf === k ? 'on' : ''}" data-act="duesGrade" data-g="${k}">${l}</button>`).join('')}</div>` : ''}
+    ${view === 'groups' ? groupsHTML() : `
+    <div class="chips">${[['all', 'الكل (' + base.length + ')'], ['many', 'أكتر من شهر (' + n('many') + ')'], ['one', 'شهر واحد (' + n('one') + ')'], ['ended', 'خلّصوا ومدفعوش (' + n('ended') + ')'], ['part', 'دفعوا جزء (' + n('part') + ')']].map(([k, l]) => `<button class="fchip ${f === k ? 'on' : ''}" data-act="duesF" data-k="${k}">${l}</button>`).join('')}</div>
+    ${base.length > 6 ? `<label class="search-box" style="background:#fff;box-shadow:var(--shadow-sm)">${ic('search', 20)}<input id="dues-q" value="${esc(q)}" placeholder="دوّر على طالب" data-input="duesQ"></label>` : ''}
+    ${list.length ? `<div class="due-list card flush">${list.map(row).join('')}</div>`
+      : `<div class="card"><div class="empty"><span class="ic" style="background:var(--green-soft);color:var(--green)">${ic('check', 28, 2.6)}</span><h3>${all.length ? 'مفيش طلاب هنا' : 'مفيش حد عليه فلوس'}</h3><span class="sm">${all.length ? 'جرّب فلتر تاني' : 'كل الطلاب دافعين لحد شهرهم الحالي'}</span></div></div>`}`}
   </main>`;
 };
-ACT.duesMode = el => { App.ui.duesMode = el.dataset.m; render(); };
-ACT.duesMonth = el => { App.ui.duesMonth = E.addMonths(App.ui.duesMonth || E.today(), +el.dataset.d); render(); };
+ACT.duesView = el => { App.ui.duesView = el.dataset.v; render(); };
+ACT.duesF = el => { App.ui.duesF = el.dataset.k; render(); };
+ACT.duesQ = el => { const v = el.value.trim(); App.ui.duesQ = v; $$('.due-row').forEach(r => { r.hidden = !!v && !r.dataset.name.includes(v); }); };
 ACT.duesGrade = el => { App.ui.duesGrade = +el.dataset.g; render(); };
 ACT.toggleDues = el => { App.ui.openGroup = App.ui.openGroup === el.dataset.g ? null : el.dataset.g; render(); };
 
