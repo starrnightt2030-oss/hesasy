@@ -95,7 +95,7 @@ Views.student = id => {
       </div>
       ${unpaid.length ? `<div style="display:flex;flex-direction:column;gap:8px">${unpaid.map(b => `
         <div class="bill-row ${b.latest ? '' : 'late'}">
-          <span class="stack" style="gap:2px;min-width:0"><span class="b">${esc(E.billLabel(b))} · ${b.partial ? 'آخر شهر (' + b.held + ' حصص)' : 'الشهر ' + b.cycle}</span>
+          <span class="stack" style="gap:2px;min-width:0"><span class="b">${esc(E.billLabel(b))} · ${b.partial ? 'آخر شهر (' + b.held + ' حصص)' : 'الشهر ' + b.cycle}${b.kind === 'single' && !b.partial ? ` <span class="small muted num">(الحصص ${4 * b.cycle - 3}–${4 * b.cycle})</span>` : ''}</span>
             <span class="small muted">من ${E.fmtShort(b.date)}${b.paid > 0 ? ` · <b style="color:var(--green-text)">دفع ${money(b.paid)} من ${money(b.amount)}</b>` : ` · ${money(b.amount)}`}${b.kind === 'bundle' ? ' · ' + b.parts.map(c => E.SUBJ[c.subjectId].short).join('، ') : ''}</span></span>
           <span class="b num" style="color:${b.latest ? 'var(--accent-text)' : 'var(--red)'}">${money(b.due)}</span></div>`).join('')}</div>` : ''}
       <div class="grid2">

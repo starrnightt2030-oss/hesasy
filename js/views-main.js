@@ -73,7 +73,13 @@ ACT.stuLate = () => { App.ui.stuFilter = 'late'; go('students'); };
 ACT.stuPart = () => { App.ui.stuFilter = 'part'; go('students'); };
 Views.home = () => {
   const st = App.st, C = App.C, t = E.today();
-  const sum = E.periodSummary(st, C, E.monthStart(t), E.monthEnd(t));
+  // ملخص الفلوس بالطالب وعدد الحصص (مش بشهور السنة)
+  const DR = duesRows();
+  const activeN = st.students.filter(s => s.status !== 'withdrawn' && s.enrollments.some(e => !e.endDate)).length;
+  const clearN = Math.max(0, activeN - DR.filter(r => r.s.status !== 'withdrawn').length);
+  const clearPct = activeN ? Math.round(clearN / activeN * 100) : 0;
+  const dueAll = DR.reduce((a, r) => a + r.L.due, 0), dueMany = DR.filter(r => r.tone === 'many').reduce((a, r) => a + r.L.due, 0);
+  const cashToday = st.payments.filter(p => p.date === t && p.kind !== 'discount').reduce((a, p) => a + (+p.amount || 0), 0);
   const today = E.sessionsOnDay(st, t);
   const active = today.filter(o => o.status === 'normal' && E.studentsInSession(st, o).length);
   const ledgers = [...C.ledgers.values()];
@@ -109,16 +115,16 @@ Views.home = () => {
   </header>
   <main class="wrap lift">
     <section class="money-card">
-      <div class="mc-ring">${ringSVG(sum.pct, 92, 10, 'var(--green)', 'var(--line-2)')}<span class="mc-pct num">${sum.pct}<small>٪</small></span></div>
-      <div class="grow stack" style="gap:4px;min-width:0">
-        <span class="mc-k">تحصيل شهر ${E.monthName(t)}</span>
-        <span class="money-big">${moneyN(sum.paid)}<small> ج</small></span>
-        <span class="small muted">من ${money(sum.due)} مستحق الشهر ده</span>
-      </div>
+      <div class="mc-ring">${ringSVG(clearPct, 92, 10, 'var(--green)', 'var(--line-2)')}<span class="mc-pct num">${clearPct}<small>٪</small></span></div>
+      <a class="grow stack" href="#/dues" style="gap:4px;min-width:0;text-decoration:none;color:inherit">
+        <span class="mc-k">عليهم فلوس دلوقتي</span>
+        <span class="money-big">${moneyN(dueAll)}<small> ج</small></span>
+        <span class="small muted">${DR.length} طالب عليهم · ${clearN} من ${activeN} دافعين لحد شهرهم</span>
+      </a>
       <div class="mc-stats">
-        <div><span class="dotx amber"></span><span class="k">متبقي الشهر</span><b class="num">${money(sum.remaining)}</b></div>
-        <div><span class="dotx red"></span><span class="k">متأخرات قديمة</span><b class="num">${money(sum.prior)}</b></div>
-        <div><span class="dotx green"></span><span class="k">اتقبض الشهر</span><b class="num">${money(sum.cash)}</b></div>
+        <div><span class="dotx red"></span><span class="k">أكتر من شهر</span><b class="num">${money(dueMany)}</b></div>
+        <div><span class="dotx amber"></span><span class="k">الشهر الحالي</span><b class="num">${money(dueAll - dueMany)}</b></div>
+        <div><span class="dotx green"></span><span class="k">اتقبض النهارده</span><b class="num">${money(cashToday)}</b></div>
       </div>
       ${App.st.settings.privacy.hide && !shown() ? `<button class="btn soft sm block" data-act="reveal">${ic('eye', 18)} اضغط لعرض الأرصدة</button>` : ''}
     </section>
